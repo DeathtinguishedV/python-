@@ -1,0 +1,8 @@
+{
+  "labeled_count": 0,
+  "message": "评测集中尚无人工核验标签；不生成虚构指标。",
+  "pending_count": 116,
+  "baseline": null,
+  "improved": null,
+  "bad_cases": []
+}
