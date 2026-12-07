@@ -1,3 +1,4 @@
+import csv
 import json
 import subprocess
 import sys
@@ -55,3 +56,35 @@ class CourseEntryTests(unittest.TestCase):
                 data_collector.build_reference_kb(Path('unused.xlsx'))
             self.assertEqual(len(json.loads(legacy_path.read_bytes())['entities']), 1)
         self.assertEqual(COURSE_KB_PATH.read_bytes(), before)
+
+    def test_batch_command_runs_from_outside_project_and_preserves_codes(self):
+        with TemporaryDirectory() as directory:
+            input_path = Path(directory) / 'input.csv'
+            output_path = Path(directory) / 'aligned.csv'
+            input_path.write_text(
+                'mention_id,source_doc,mention,stock_code\n1,doc1,通富微电,002156\n',
+                encoding='utf-8',
+            )
+
+            run = self.run_cli('align-batch', '--input', input_path, '--output', output_path, cwd=directory)
+
+            self.assertEqual(run.returncode, 0, run.stderr)
+            with output_path.open(encoding='utf-8-sig', newline='') as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(rows[0]['stock_code'], '002156')
+            self.assertEqual(rows[0]['entity_id'], 'org-0001')
+            self.assertEqual(rows[0]['status'], 'ALIGNED')
+            self.assertTrue(json.loads(rows[0]['evidence']))
+
+    def test_invalid_csv_does_not_overwrite_output(self):
+        with TemporaryDirectory() as directory:
+            input_path = Path(directory) / 'input.csv'
+            output_path = Path(directory) / 'aligned.csv'
+            input_path.write_text('mention_id,source_doc,mention\n1,doc1,\n', encoding='utf-8')
+            output_path.write_text('existing', encoding='utf-8')
+
+            run = self.run_cli('align-batch', '--input', input_path, '--output', output_path, cwd=directory)
+
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn('mention', run.stderr)
+            self.assertEqual(output_path.read_text(encoding='utf-8'), 'existing')
