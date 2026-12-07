@@ -63,6 +63,17 @@ class MentionBatchTests(unittest.TestCase):
         self.assertEqual((unlinked['entity_id'], unlinked['canonical_name'], unlinked['status']),
                          ('', '', 'UNMATCHED'))
 
+    def test_spreadsheet_safe_export_escapes_formula_cells(self):
+        headers = ['mention_id', 'source_doc', 'mention', 'note']
+        rows = [{'mention_id': '1', 'source_doc': 'doc', 'mention': '=CMD()', 'note': '-1'}]
+
+        safe = list(csv.reader(io.StringIO(render_csv(headers, rows, spreadsheet_safe=True), newline='')))
+        self.assertEqual(safe[1][2], "'=CMD()")
+        self.assertEqual(safe[1][3], "'-1")
+
+        exact = list(csv.reader(io.StringIO(render_csv(headers, rows), newline='')))
+        self.assertEqual(exact[1][2], '=CMD()')
+
     def test_atomic_write_retains_previous_file_if_encoding_fails(self):
         with TemporaryDirectory() as directory:
             output = Path(directory) / 'result.csv'

@@ -34,7 +34,7 @@ def show_batch(kb):
     for column, (status, label) in zip(st.columns(3), STATUS_LABELS.items()):
         column.metric(label, counts[status])
     st.dataframe(rows)
-    st.download_button("下载对齐结果", render_csv(columns, rows).encode("utf-8-sig"),
+    st.download_button("下载对齐结果", render_csv(columns, rows, spreadsheet_safe=True).encode("utf-8-sig"),
                        file_name="aligned.csv", mime="text/csv")
 
 

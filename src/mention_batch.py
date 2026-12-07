@@ -86,11 +86,31 @@ def align_csv(text: str, kb: dict[str, Any]) -> tuple[list[str], list[dict[str, 
     return [*columns, *RESULT_COLUMNS], aligned_rows
 
 
-def render_csv(columns: list[str], rows: list[dict[str, str]]) -> str:
+_FORMULA_PREFIXES = ("=", "+", "-", "@")
+
+
+def _spreadsheet_cell(value: str) -> str:
+    """Prefix formula-like cells so spreadsheet apps show text instead of evaluating them."""
+    return "'" + value if value.startswith(_FORMULA_PREFIXES) else value
+
+
+def render_csv(columns: list[str], rows: list[dict[str, str]], *, spreadsheet_safe: bool = False) -> str:
     output = io.StringIO(newline='')
-    writer = csv.DictWriter(output, fieldnames=columns)
+    fieldnames = [
+        _spreadsheet_cell(column) if spreadsheet_safe else column for column in columns
+    ]
+    writer = csv.DictWriter(output, fieldnames=fieldnames)
     writer.writeheader()
-    writer.writerows(rows)
+    for row in rows:
+        if spreadsheet_safe:
+            writer.writerow({
+                _spreadsheet_cell(column): (
+                    _spreadsheet_cell(row[column]) if isinstance(row[column], str) else row[column]
+                )
+                for column in columns
+            })
+        else:
+            writer.writerow({column: row[column] for column in columns})
     return output.getvalue()
 
 
