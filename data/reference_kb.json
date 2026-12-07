@@ -687,7 +687,7 @@
       "entity_id_note": ""
     },
     {
-      "entity_id": "91310115754792112E",
+      "entity_id": null,
       "standard_name": "中芯国际集成电路制造有限公司",
       "security_code": "688981.SH",
       "aliases": [
@@ -696,16 +696,16 @@
       "historical_names": [],
       "industry": "晶圆制造",
       "business_segment": "晶圆制造",
-      "registered_region": null,
+      "registered_region": "开曼群岛",
       "executives": [],
       "subsidiaries": [],
       "source": "用户提供的精选配对表",
       "source_status": "待权威核验",
-      "entity_id_source_url": "https://vip.stock.finance.sina.com.cn/corp/view/vCB_AllBulletinDetail.php?id=12023513&stockid=688981",
-      "entity_id_source_title": "上市公司公告转载页，包含公司代码及主体名称",
-      "entity_id_verified_at": "2026-12-06",
-      "entity_id_status": "verified_public_source",
-      "entity_id_note": ""
+      "entity_id_source_url": "https://www.hkexnews.hk/listedco/listconews/sehk/2026/0603/2026060300988.pdf#page=5",
+      "entity_id_source_title": "港交所发行人通函；发行主体注册于开曼群岛",
+      "entity_id_verified_at": "2026-12-07",
+      "entity_id_status": "not_applicable_foreign_registered",
+      "entity_id_note": "该发行主体注册于开曼群岛。原录入的统一社会信用代码属于全资子公司中芯集电投资（上海）有限公司，参见巨潮资讯2026年度子公司担保额度公告。"
     },
     {
       "entity_id": "914403007230315567",
@@ -1382,8 +1382,8 @@
   ],
   "entity_id_verification": {
     "verified_at": "2026-12-06",
-    "verified_count": 50,
-    "not_applicable_foreign_count": 2,
+    "verified_count": 48,
+    "not_applicable_foreign_count": 3,
     "source_note": "优先使用巨潮资讯、沪深交易所披露、政府公开信息；每条实体保存来源标题与URL。"
   }
 }
