@@ -15,6 +15,7 @@ KB_PATH = DATA / "reference_kb.json"
 BENCHMARK_PATH = ROOT / "benchmark" / "alignment_test_set.json"
 COURSE_KB_PATH = DATA / "course_reference_kb.json"
 MENTION_BENCHMARK_PATH = ROOT / "benchmark" / "mention_eval.csv"
+DEMO_MENTIONS_PATH = ROOT / "demo" / "mentions.csv"
 
 
 def load_course_kb() -> dict[str, Any]:
