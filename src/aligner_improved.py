@@ -83,8 +83,8 @@ def align(mention: str, context: str, kb: dict[str, Any], top_k: int = 5,
     mention_norm = normalize_text(mention)
     exact = []
     for entity in entities:
-        aliases = [entity.get("standard_name", ""), entity.get("security_code", ""),
-                   entity.get("security_code", "").split(".")[0],
+        code = entity.get("security_code") or ""
+        aliases = [entity.get("standard_name", ""), code, code.split(".")[0],
                    *entity.get("aliases", []), *entity.get("historical_names", [])]
         if mention_norm and any(mention_norm == normalize_text(alias) for alias in aliases if alias):
             exact.append(entity)
