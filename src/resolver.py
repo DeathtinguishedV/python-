@@ -9,15 +9,28 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.aligner_baseline import literal_similarity
+from src.common import normalize_text
 
 
 MINIMUM_NAME_SCORE = 0.78
 MINIMUM_NAME_GAP = 0.08
 TOP_K = 5
-_IDENTITY_EVIDENCE = {"stock_code", "credit_code"}
+_IDENTITY_EVIDENCE = {"stock_code", "credit_code", "context_full_name"}
 
 _STOCK_CODE = r"[0-9]{6}(?:\.[A-Z]{2})?"
 _CREDIT_CODE = r"[0-9A-Z]{2}[0-9]{6}[0-9A-Z]{10}"
+_CODE_START = r"(?<![A-Z0-9_.])"
+_CODE_END = r"(?![A-Z0-9_]|\.[A-Z0-9_])"
+_LABEL_SEPARATOR = r"\s*(?:为|為|是)?\s*[:：]?\s*"
+_CONTEXT_STOCK_CODE = re.compile(
+    rf"(?:证券|證券|股票)(?:代码|代碼|代号|代號){_LABEL_SEPARATOR}"
+    rf"(?P<labeled>{_STOCK_CODE}){_CODE_END}"
+    rf"|{_CODE_START}(?P<unlabeled>[0-9]{{6}}\.[A-Z]{{2}}){_CODE_END}"
+)
+_CONTEXT_CREDIT_CODE = re.compile(
+    rf"(?:统一社会信用代码|統一社會信用代碼){_LABEL_SEPARATOR}(?P<labeled>{_CREDIT_CODE}){_CODE_END}"
+    rf"|{_CODE_START}(?P<unlabeled>{_CREDIT_CODE}){_CODE_END}"
+)
 
 
 @dataclass(frozen=True)
@@ -85,6 +98,70 @@ def _subject_identifiers(
     ]
 
 
+def _codes_in_context(pattern: re.Pattern[str], text: str) -> dict[str, bool]:
+    codes: dict[str, bool] = {}
+    for match in pattern.finditer(text):
+        if labeled := match.group("labeled"):
+            codes[labeled] = True
+        else:
+            codes.setdefault(match.group("unlabeled"), False)
+    return codes
+
+
+def _context_identifiers(context: str, indexes: dict[str, dict[str, set[str]]]) -> list[_Signal]:
+    text = _code_text(context)
+    stocks = indexes["stock_code"]
+    credits = indexes["credit_code"]
+    signals = [
+        _Signal("stock_code", "context", code, stocks.get(code, set()))
+        for code, labeled in _codes_in_context(_CONTEXT_STOCK_CODE, text).items()
+        if labeled or code.split(".", 1)[0] in stocks
+    ]
+    signals.extend(
+        _Signal("credit_code", "context", code, credits.get(code, set()))
+        for code, labeled in _codes_in_context(_CONTEXT_CREDIT_CODE, text).items()
+        if labeled or code in credits
+    )
+    return signals
+
+
+def _context_names(context: str, entities: list[dict[str, Any]]) -> list[_Signal]:
+    names: dict[str, set[str]] = defaultdict(set)
+    originals = {}
+    for entity in entities:
+        name = normalize_text(entity["standard_name"])
+        if name:
+            names[name].add(entity["entity_id"])
+            originals[name] = entity["standard_name"]
+    spans: list[tuple[int, int]] = []
+    signals = []
+    for name in sorted(names, key=lambda value: (-len(value), value)):
+        # A name entirely inside a longer legal name is not a second mention.
+        occurrences = [
+            match.span() for match in re.finditer(re.escape(name), context)
+            if not any(start <= match.start() and match.end() <= end for start, end in spans)
+        ]
+        if occurrences:
+            spans.extend(occurrences)
+            signals.append(_Signal("context_full_name", "context", originals[name], names[name]))
+    return signals
+
+
+def _context_terms(context: str, region: str, entities: list[dict[str, Any]]) -> list[_Signal]:
+    hits: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    normalized_region = normalize_text(region)
+    for entity in entities:
+        terms = entity.get("evidence_terms", {})
+        for kind in ("region", "business"):
+            for term in terms.get(kind, []):
+                normalized_term = normalize_text(term)
+                if normalized_term and normalized_term in context:
+                    hits[kind, "context", term].add(entity["entity_id"])
+                if kind == "region" and normalized_term and normalized_term in normalized_region:
+                    hits[kind, "region", term].add(entity["entity_id"])
+    return [_Signal(kind, field, term, entity_ids) for (kind, field, term), entity_ids in sorted(hits.items())]
+
+
 def _select(
     name_matches: list[_NameMatch], eligible: set[str], signals: list[_Signal], *, use_evidence: bool,
 ) -> _Decision:
@@ -97,7 +174,7 @@ def _select(
         for signal in signals:
             supported.intersection_update(signal.entity_ids)
         if not supported:
-            return _Decision("NEEDS_REVIEW", reason="名称或主体标识冲突，需人工核验。", reason_kind="conflict")
+            return _Decision("NEEDS_REVIEW", reason="名称、标识或上下文证据冲突，需人工核验。", reason_kind="conflict")
         if len(supported) == 1:
             if not exact_ids and not any(signal.kind in _IDENTITY_EVIDENCE for signal in signals):
                 return _Decision("NEEDS_REVIEW", reason="仅有相似名称与辅助线索，仍需确认法人身份。")
@@ -114,10 +191,12 @@ def _select(
 
 def resolve_mention(
     mention: str,
+    context: str,
     kb: dict[str, Any],
     *,
     stock_code: str = "",
     credit_code: str = "",
+    region: str = "",
     use_evidence: bool = True,
 ) -> dict[str, Any]:
     """Resolve a mention without I/O. Structured identifiers describe the subject."""
@@ -130,6 +209,12 @@ def resolve_mention(
         signals = _subject_identifiers(mention, stock_code, credit_code, indexes)
         for signal in signals:
             eligible.update(signal.entity_ids)
+        if eligible:
+            plausible = [entities[entity_id] for entity_id in sorted(eligible)]
+            normalized_context = normalize_text(context)
+            signals.extend(_context_identifiers(context, indexes))
+            signals.extend(_context_names(normalized_context, plausible))
+            signals.extend(_context_terms(normalized_context, region, plausible))
 
     decision = _select(name_matches, eligible, signals, use_evidence=use_evidence)
     entity_id = decision.entity_id
