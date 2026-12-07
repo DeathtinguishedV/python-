@@ -29,12 +29,14 @@ def extract_mentions(text: str, kb: dict[str, Any]) -> list[dict[str, Any]]:
         candidates = [entity.get("standard_name", ""), *entity.get("aliases", []),
                       *entity.get("historical_names", [])]
         code = entity.get("security_code", "")
-        candidates.extend([code, code.replace(".SZ", "").replace(".SH", "").replace(".BJ", "")])
+        if code:
+            candidates.extend([code, code.replace(".SZ", "").replace(".SH", "").replace(".BJ", "")])
+        entity_key = code or entity.get("entity_id") or entity.get("standard_name", "")
         for alias in sorted({x for x in candidates if x}, key=len, reverse=True):
             alias_norm = normalize_text(alias)
             if len(alias_norm) < 2 or alias_norm not in norm:
                 continue
-            key = (entity.get("security_code", ""), alias_norm)
+            key = (entity_key, alias_norm)
             if key in seen:
                 continue
             seen.add(key)

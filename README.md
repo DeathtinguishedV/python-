@@ -1,51 +1,54 @@
-# 中文金融实体对齐与消歧系统
+# 中文企业跨文档批量对齐与消歧
 
-课程项目实现：从公开金融文本和企业名单构建参考知识库，抽取待对齐实体及上下文，并比较字面基线与证据增强方案。输入名单目前覆盖半导体、电子元件及 29 组近名干扰配对。
+课程项目将不同文档里已经抽取的企业名称或简称链接到同一个参考库。结果保留原记录，并附上标准法人 ID、候选和判断依据。单条解析器也可供知识图谱构建流程调用。
 
-## 当前数据状态
+## 离线运行
 
-- `data/raw/` 保存输入工作簿和原始采集记录；`data/processed/` 保存清洗与实体抽取结果。
-- `data/reference_kb.json` 是标准化参考实体库，包含证券代码、公开来源核验的统一社会信用代码及来源信息。当前名单共 51 个实体，其中 49 个有中国统一社会信用代码，2 个境外注册主体标记为不适用。
-- `data/social_credit_code_sources.csv` 汇总统一社会信用代码、核验状态、来源标题、公开来源链接及核验日期（2026-12-06）。境外注册主体保留披露来源和不适用说明，不以境内子公司代码替代。
-- `benchmark/alignment_test_set.json` 是 116 条待人工审核的候选样本池，覆盖 29 组名单配对；`gold_same` 均为空。系统不会把未经人工核验的推测标签包装成评测结果。标注定义见 `benchmark/ANNOTATION_GUIDE.md`。
-- 新闻源是公开 RSS 标题/摘要；公告记录包含 PDF 原文链接，支持文本型 PDF 提取。扫描件保留链接并标记无文本状态。
+使用 Python 3.12。批量 CLI、逐条评测和解析器只需要标准库。启动界面前安装项目依赖。
 
-## 安装与复现
+```bash
+python main.py align-batch --input demo/mentions.csv --output aligned.csv
+python main.py evaluate-mentions --output mention-evaluation.json
+python -m unittest discover -s tests
+```
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python main.py collect --workbook "C:\路径\企业实体对齐名单筛选.xlsx" --days 365 --per-entity 30
+```bash
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+在「批量对齐」上传 CSV，或选择「内置示例」。预览对齐结果后可下载 CSV。两个入口加载同一份课程参考库，并使用同一套解析和序列化逻辑。
+
+## CSV 合约
+
+- 必填列为 `mention_id`、`source_doc`、`mention`。每行表示一处提及，`mention_id` 唯一，`source_doc` 可填可回查的公告链接或文档标识。
+- 可选列为 `context`、`stock_code`、`credit_code`、`region`。代码以文本读取，保留 `002156` 一类前导零。结构化 ID 列表示当前提及的主体，文档中同时出现的其它代码请留在上下文里。
+- 保留原列、原值和行序，追加 `entity_id`、`canonical_name`、`status`、`candidates`、`evidence`。候选和依据列是 JSON 数组。状态为 `ALIGNED`（已对齐）、`NEEDS_REVIEW`（待复核）或 `UNMATCHED`（未匹配）。后两种状态的实体 ID 和标准名称留空。
+- 输入接受 UTF-8，可带 BOM。输出使用带 BOM 的 UTF-8。命令会在写入前验证整份 CSV，发现问题时返回错误和行号，保留已有结果。
+- 以 `=`、`+`、`-`、`@` 开头的单元格在界面下载中会做公式转义；CLI 默认保留原值，可加 `--spreadsheet-safe` 对下载/导出结果转义。
+
+## 演示与评测
+
+1. **同法人归一。** 在 [演示 CSV](demo/mentions.csv) 找到通富微电的全称与简称，检查两条记录拥有相同实体 ID。
+2. **共享简称分流。** 比较「三环集团」在潮州和武汉证据下的两条记录，以及无区分证据和冲突证据的待复核结果。打开依据列查看命中的字段。
+3. **库外处理。** 查看库外记录的 `UNMATCHED` 状态，确认原始行仍在。
+4. **对比结果。** 用 [逐条评测集](benchmark/mention_eval.csv) 比较仅用名称和使用证据的方案。评估会区别错链到另一实体和本应待复核或未匹配却被自动链接。现有 40 条候选仍待双人复核，每类达到 10 条已核验记录后才生成正式分数。 [标注指南](benchmark/ANNOTATION_GUIDE.md)
+
+内置示例共七条，预期四条已对齐、两条待复核、一条未匹配。
+
+课程参考库在 [course_reference_kb.json](data/course_reference_kb.json)。`entity_id` 为稳定的内部主键，证券代码和统一社会信用代码独立保存。快照附原始披露来源及核查状态，范围以演示和小评测为限。课程演示使用固定快照。旧 `collect` 将结果写入独立的 `reference_kb.json`。
+
+名称基线和证据方案共用规范化和字面相似度。证据方案额外使用主体标识、上下文中明确出现的名称或代码，以及经来源核查的区分词。名称仅近似且证据仅为地区或业务词时，交给人工复核。`src.resolver.resolve_mention` 是不含文件操作的单条接口。正式的 LLM 精排开关实验尚未运行。
+
+## 旧版数据与命令
+
+旧版 `collect`、`extract`、`align`、`evaluate` 仍可运行。`collect` 使用企业名单和公开来源，写入旧版采集记录及参考库。`extract` 从 JSONL 文本抽取提及。旧版 `evaluate` 使用成对标签，和 `evaluate-mentions` 的逐条指标口径不同。现有 116 条成对候选保持待核验。
+
+```bash
+python main.py collect --workbook "data/raw/企业实体对齐名单筛选.xlsx" --skip-collection
 python main.py extract
+python main.py align --mention "通富微电"
 python main.py evaluate
-streamlit run app.py
 ```
 
-如果已有 `data/raw/collection/*.jsonl`，可用 `python main.py collect --workbook "名单.xlsx" --skip-collection` 仅重建知识库。评测集需在人工标注 `gold_same`（true/false）后再解释 Precision、Recall 和 F1。LLM 基线为可选项，设置 `OPENAI_API_KEY`，并可用 `OPENAI_BASE_URL`、`OPENAI_MODEL` 指定兼容服务。
-
-## 模块
-
-| 路径 | 职责 |
-| --- | --- |
-| `src/data_collector.py` | 名单解析、采集调用、外部参考知识库构建 |
-| `src/entity_extractor.py` | 名称/代码匹配、上下文窗口及业务特征抽取 |
-| `src/aligner_baseline.py` | 字符序列相似度、TF-IDF 和可选纯 LLM 基线 |
-| `src/aligner_improved.py` | 别名精确归一化、向量候选召回、上下文证据排序、可选证据 LLM 精排与 NIL |
-| `src/evaluator.py` | 人工标签评测、错误案例输出 |
-| `app.py` | Streamlit 交互演示 |
-| `main.py` | 统一运行入口 |
-
-## 统一社会信用代码
-
-名单中可适用中国统一社会信用代码的 49 个实体均已填入参考知识库，并保留公开披露来源链接及核验日期。华虹宏力半导体有限公司和华润微电子有限公司为境外注册主体，不适用中国统一社会信用代码；详情见 `data/social_credit_code_sources.csv`。
-
-## CLI 示例
-
-```powershell
-python main.py align --mention "通富微电" --context "002156 通富微电子股份有限公司从事半导体封装测试"
-python -m src.entity_extractor --input data/raw/collection/financial_text.jsonl
-python -m src.evaluator
-```
-
-脚本使用项目相对路径保存结果。候选召回默认使用字符级 TF-IDF；若已安装 `sentence-transformers`，可设置 `FIN_ENTITY_EMBEDDING_MODEL` 指向轻量中文/多语句向量模型启用语义向量。LLM 精排只在界面显式勾选后运行。默认公开来源和速率限制以 `financial_text_pipeline.py` 为准。参考库、别名和关系应结合公告日期核验；规则特征用于候选排序和人工审核，不替代法律主体判断。
+旧版重建由工作簿和采集文本生成，会覆盖旧版参考库中的补录字段。采集来源和处理方式见 [金融文本采集与实体特征说明](金融文本采集与实体特征说明.md)。

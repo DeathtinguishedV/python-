@@ -1,0 +1,148 @@
+{
+  "schema_version": "1.0",
+  "snapshot_version": "2026-12-07.1",
+  "scope_note": "课程演示的固定六主体快照，内部 ID 独立于外部证照代码。",
+  "source_review_method": "录入字段和区分证据按所列原始披露核对，逐条评测的人审状态单列。",
+  "entities": [
+    {
+      "entity_id": "org-0001",
+      "standard_name": "通富微电子股份有限公司",
+      "aliases": ["通富微电"],
+      "historical_names": ["南通富士通微电子股份有限公司"],
+      "security_code": "002156.SZ",
+      "unified_social_credit_code": "91320000608319749X",
+      "evidence_terms": {"region": ["南通", "南通市", "江苏省南通市"], "business": []},
+      "source_checked_on": "2026-12-07",
+      "sources": [
+        {
+          "title": "通富微电发行文件",
+          "url": "https://static.cninfo.com.cn/finalpage/2026-09-12/1225560523.PDF#page=9",
+          "locator": "第一节 发行人基本情况",
+          "claims": "主体名称、股票简称、证券代码、信用代码、南通住所"
+        },
+        {
+          "title": "南通富士通微电子股份有限公司股票上市交易公告",
+          "url": "https://www.szse.cn/disclosure/notice/company/t20070814_508187.html",
+          "locator": "上市交易公告",
+          "claims": "原上市名称与同一证券代码 002156"
+        }
+      ]
+    },
+    {
+      "entity_id": "org-0002",
+      "standard_name": "潮州三环（集团）股份有限公司",
+      "aliases": ["三环集团"],
+      "historical_names": [],
+      "security_code": "300408.SZ",
+      "unified_social_credit_code": "91445100282274017L",
+      "evidence_terms": {"region": ["潮州", "潮州市", "广东省潮州市"], "business": ["MLCC", "陶瓷插芯", "电子元器件"]},
+      "source_checked_on": "2026-12-07",
+      "sources": [
+        {
+          "title": "潮州三环关于公司完成工商变更登记的公告",
+          "url": "https://static.cninfo.com.cn/finalpage/2026-11-27/1225692009.PDF#page=1",
+          "locator": "第 1 页证券信息及营业执照",
+          "claims": "代码 300408、股票简称、主体名称、信用代码及潮州住所"
+        },
+        {
+          "title": "潮州三环 2025 年年度报告摘要",
+          "url": "https://static.cninfo.com.cn/finalpage/2026-03-28/1225041593.PDF#page=2",
+          "locator": "第 2 页主要业务",
+          "claims": "MLCC 和陶瓷插芯业务"
+        }
+      ]
+    },
+    {
+      "entity_id": "org-0003",
+      "standard_name": "三环集团有限公司",
+      "aliases": ["三环集团"],
+      "historical_names": [],
+      "security_code": null,
+      "unified_social_credit_code": "914200001775644500",
+      "evidence_terms": {"region": ["武汉", "武汉市", "湖北省武汉市", "武汉东湖新技术开发区"], "business": ["汽车零部件", "专用汽车"]},
+      "source_checked_on": "2026-12-07",
+      "sources": [
+        {
+          "title": "长江产业投资集团重大资产重组公告",
+          "url": "https://static.sse.com.cn/disclosure/bond/announcement/company/c/new/2026-02-13/240547_20260213_YCGP.pdf#page=2",
+          "locator": "重组背景和交易标的情况",
+          "claims": "交易标的名称、简称、信用代码、武汉住所、汽车零部件和专用汽车业务。首页债券代码属于披露方。"
+        }
+      ]
+    },
+    {
+      "entity_id": "org-0004",
+      "standard_name": "深圳明阳电路科技股份有限公司",
+      "aliases": ["明阳电路", "深圳明阳", "明阳"],
+      "historical_names": [],
+      "security_code": "300739.SZ",
+      "unified_social_credit_code": "914403007298410748",
+      "evidence_terms": {"region": ["深圳", "深圳市", "深圳市宝安区"], "business": ["PCB", "印制电路板"]},
+      "alias_note": "明阳是课程中的受控截短写法，同时保留在两家候选中。",
+      "source_checked_on": "2026-12-07",
+      "sources": [
+        {
+          "title": "深圳明阳电路 2025 年年度报告",
+          "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-04-25/a6d8965e-06b7-410c-895b-e6b5c9972638.PDF#page=134",
+          "locator": "第 134 页基本情况及第 5 页释义",
+          "claims": "主体名称、信用代码、深圳住所、印制电路板业务与深圳明阳简称"
+        },
+        {
+          "title": "深圳明阳电路 2025 年年度报告摘要",
+          "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-04-25/c23a879e-b4f8-4629-b5f4-51f68e8c9b01.PDF#page=1",
+          "locator": "公司简介",
+          "claims": "股票代码 300739、证券交易所和股票简称"
+        }
+      ]
+    },
+    {
+      "entity_id": "org-0005",
+      "standard_name": "广东明阳电气股份有限公司",
+      "aliases": ["明阳电气", "明阳"],
+      "historical_names": [],
+      "security_code": "301291.SZ",
+      "unified_social_credit_code": "91442000MA4UK5848T",
+      "evidence_terms": {"region": ["中山", "中山市", "广东省中山市", "中山市南朗街道"], "business": ["变压器", "箱式变电站", "输配电", "成套开关设备"]},
+      "alias_note": "明阳是课程中的受控截短写法，同时保留在两家候选中。",
+      "source_checked_on": "2026-12-07",
+      "sources": [
+        {
+          "title": "广东明阳电气 2026 年股票期权激励计划法律意见书",
+          "url": "https://static.cninfo.com.cn/finalpage/2026-07-07/1225412881.PDF#page=6",
+          "locator": "公司依法设立并合法存续",
+          "claims": "主体名称、证券代码、信用代码、中山住所及经营范围"
+        },
+        {
+          "title": "广东明阳电气 2025 年年度报告",
+          "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-04-29/4ff5d54b-4663-444c-8e8f-7944125d8c6c.PDF#page=11",
+          "locator": "第 11 页主要业务",
+          "claims": "变压器、输配电、箱式变电站、成套开关设备业务"
+        }
+      ]
+    },
+    {
+      "entity_id": "org-0006",
+      "standard_name": "中芯国际集成电路制造有限公司",
+      "aliases": ["中芯国际", "中芯國際集成電路製造有限公司"],
+      "historical_names": [],
+      "security_code": "688981.SH",
+      "unified_social_credit_code": null,
+      "evidence_terms": {"region": ["开曼群岛"], "business": []},
+      "source_checked_on": "2026-12-07",
+      "sources": [
+        {
+          "title": "中芯国际股东周年大会通函",
+          "url": "https://www.hkexnews.hk/listedco/listconews/sehk/2026/0603/2026060300988.pdf#page=5",
+          "locator": "封面、释义及注册地",
+          "claims": "开曼注册的发行主体、繁体中文名称及上交所代码 688981"
+        },
+        {
+          "title": "中芯国际关于 2026 年度为子公司提供担保额度预计的公告",
+          "url": "https://static.cninfo.com.cn/finalpage/2026-03-27/1225037055.PDF#page=4",
+          "locator": "被担保人基本情况",
+          "claims": "91310115754792112E 对应子公司中芯集电投资（上海）有限公司"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+import csv
+import json
+import subprocess
+import sys
+import unittest
+from importlib.util import find_spec
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from src.aligner_improved import align
+from src.entity_extractor import extract_mentions
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class CourseEntryTests(unittest.TestCase):
+    def run_cli(self, *args, cwd):
+        return subprocess.run(
+            [sys.executable, '-B', str(ROOT / 'main.py'), *map(str, args)],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_legacy_extract_and_align_accept_company_without_stock_code(self):
+        company = {
+            'entity_id': '914200001775644500',
+            'standard_name': '三环集团有限公司',
+            'security_code': None,
+        }
+        kb = {'entities': [company]}
+
+        self.assertEqual(align(company['standard_name'], '', kb)['decision'], company['entity_id'])
+        self.assertEqual(extract_mentions(company['standard_name'], kb)[0]['entity_id'], company['entity_id'])
+
+    def test_legacy_align_does_not_return_smic_subsidiary_credit_code(self):
+        run = self.run_cli('align', '--mention', '688981.SH', cwd=ROOT)
+
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout)['decision'], '688981.SH')
+
+    def test_legacy_workbook_rebuild_leaves_course_snapshot_unchanged(self):
+        from unittest.mock import patch
+
+        from src import data_collector
+        from src.common import COURSE_KB_PATH
+
+        before = COURSE_KB_PATH.read_bytes()
+        with TemporaryDirectory() as directory:
+            legacy_path = Path(directory) / 'reference_kb.json'
+            inputs = ([{'security_code': '002156.SZ', 'aliases': []}], [])
+            with (
+                patch.object(data_collector, 'KB_PATH', legacy_path),
+                patch.object(data_collector, '_workbook_entities', return_value=inputs),
+            ):
+                data_collector.build_reference_kb(Path('unused.xlsx'))
+            self.assertEqual(len(json.loads(legacy_path.read_bytes())['entities']), 1)
+        self.assertEqual(COURSE_KB_PATH.read_bytes(), before)
+
+    def test_batch_command_runs_from_outside_project_and_preserves_codes(self):
+        with TemporaryDirectory() as directory:
+            input_path = Path(directory) / 'input.csv'
+            output_path = Path(directory) / 'aligned.csv'
+            input_path.write_text(
+                'mention_id,source_doc,mention,stock_code\n1,doc1,通富微电,002156\n',
+                encoding='utf-8',
+            )
+
+            run = self.run_cli('align-batch', '--input', input_path, '--output', output_path, cwd=directory)
+
+            self.assertEqual(run.returncode, 0, run.stderr)
+            with output_path.open(encoding='utf-8-sig', newline='') as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(rows[0]['stock_code'], '002156')
+            self.assertEqual(rows[0]['entity_id'], 'org-0001')
+            self.assertEqual(rows[0]['status'], 'ALIGNED')
+            self.assertTrue(json.loads(rows[0]['evidence']))
+
+    def test_invalid_csv_does_not_overwrite_output(self):
+        with TemporaryDirectory() as directory:
+            input_path = Path(directory) / 'input.csv'
+            output_path = Path(directory) / 'aligned.csv'
+            input_path.write_text('mention_id,source_doc,mention\n1,doc1,\n', encoding='utf-8')
+            output_path.write_text('existing', encoding='utf-8')
+
+            run = self.run_cli('align-batch', '--input', input_path, '--output', output_path, cwd=directory)
+
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn('mention', run.stderr)
+            self.assertEqual(output_path.read_text(encoding='utf-8'), 'existing')
+
+    def test_pending_corpus_reports_readiness_without_formal_scores(self):
+        with TemporaryDirectory() as directory:
+            output_path = Path(directory) / 'evaluation.json'
+
+            run = self.run_cli('evaluate-mentions', '--output', output_path, cwd=directory)
+
+            self.assertEqual(run.returncode, 0, run.stderr)
+            report = json.loads(output_path.read_text(encoding='utf-8'))
+            self.assertEqual(report['verified_count'], 0)
+            self.assertEqual(report['pending_count'], 40)
+            self.assertFalse(report['ready'])
+            self.assertIsNone(report['baseline'])
+            self.assertIsNone(report['evidence'])
+
+    def test_demo_covers_alignment_disambiguation_conflict_and_out_of_kb(self):
+        from src.common import DEMO_MENTIONS_PATH, load_course_kb
+        from src.mention_batch import align_csv
+
+        _, rows = align_csv(DEMO_MENTIONS_PATH.read_text(encoding='utf-8-sig'), load_course_kb())
+        decisions = {row['mention_id']: (row['status'], row['entity_id']) for row in rows}
+
+        self.assertEqual(decisions, {
+            'D01': ('ALIGNED', 'org-0001'),
+            'D02': ('ALIGNED', 'org-0001'),
+            'D03': ('ALIGNED', 'org-0002'),
+            'D04': ('ALIGNED', 'org-0003'),
+            'D05': ('NEEDS_REVIEW', ''),
+            'D06': ('UNMATCHED', ''),
+            'D07': ('NEEDS_REVIEW', ''),
+        })
+
+    @unittest.skipUnless(find_spec('streamlit'), 'Streamlit is not installed')
+    def test_streamlit_demo_matches_batch_command(self):
+        from streamlit.testing.v1 import AppTest
+
+        with TemporaryDirectory() as directory:
+            output_path = Path(directory) / 'aligned.csv'
+            run = self.run_cli(
+                'align-batch', '--input', ROOT / 'demo' / 'mentions.csv', '--output', output_path,
+                cwd=directory,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+            with output_path.open(encoding='utf-8-sig', newline='') as stream:
+                expected_rows = list(csv.DictReader(stream))
+
+        app = AppTest.from_file(str(ROOT / 'app.py')).run(timeout=10)
+        self.assertFalse(app.exception)
+        self.assertTrue(app.get('file_uploader'))
+        app.radio[0].set_value('内置示例').run(timeout=10)
+        self.assertFalse(app.exception)
+        self.assertEqual(app.dataframe[0].value.to_dict('records'), expected_rows)
+        self.assertTrue(app.get('download_button'))
+
+
+if __name__ == '__main__':
+    unittest.main()

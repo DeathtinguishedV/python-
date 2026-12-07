@@ -1,70 +1,98 @@
-"""Streamlit 交互演示：比较基线与参考知识库增强对齐。"""
+"""跨文档企业实体对齐的 Streamlit 演示。"""
 from __future__ import annotations
 
-import json
-from pathlib import Path
+from collections import Counter
 
 import streamlit as st
 
-from src.aligner_baseline import literal_decision, llm_decision
-from src.aligner_improved import align
-from src.common import BENCHMARK_PATH, KB_PATH
-from src.evaluator import evaluate
+from src.common import DEMO_MENTIONS_PATH, MENTION_BENCHMARK_PATH, load_course_kb
+from src.mention_batch import align_csv, render_csv
+from src.mention_evaluation import evaluate_mentions
+from src.resolver import resolve_mention
 
-st.set_page_config(page_title="中文金融实体对齐", page_icon="🔎", layout="wide")
-st.title("中文金融实体对齐与消歧系统")
-st.caption("对比字面基线与外部参考知识库增强方案；结果展示候选证据，需结合原文核验。")
 
-if not KB_PATH.exists():
-    st.warning("尚未构建参考知识库。请先运行 `python main.py collect --workbook 企业实体对齐名单筛选.xlsx`。")
-    st.stop()
-kb = json.loads(KB_PATH.read_text(encoding="utf-8"))
-with st.sidebar:
-    st.subheader("知识库概况")
-    st.metric("参考实体", len(kb.get("entities", [])))
-    st.metric("配对案例", len(kb.get("relations", [])))
-    st.caption("统一社会信用代码未从名单推断，待权威工商数据补齐。")
+STATUS_LABELS = {"ALIGNED": "已对齐", "NEEDS_REVIEW": "待复核", "UNMATCHED": "未匹配"}
 
-tab_align, tab_eval, tab_data = st.tabs(["实体对齐演示", "评测结果", "知识库"])
-with tab_align:
-    col1, col2 = st.columns(2)
-    with col1:
-        mention = st.text_input("待对齐名称或提及", value="通富微电")
-    with col2:
-        compare = st.text_input("比较名称（基线使用）", value="通富微电子股份有限公司")
-    context = st.text_area("原文上下文", value="通富微电子股份有限公司从事半导体封装测试业务，证券代码002156。", height=130)
-    run_llm = st.checkbox("同时运行纯 LLM 基线（需要 OPENAI_API_KEY）", value=False)
-    rerank_llm = st.checkbox("改进方案使用候选证据进行 LLM 精排（需要 OPENAI_API_KEY）", value=False)
-    if st.button("开始对齐", type="primary"):
-        baseline = literal_decision(mention, compare)
-        proposed = align(mention, context, kb, use_llm=rerank_llm)
-        a, b = st.columns(2)
-        with a:
-            st.subheader("字面相似度基线")
-            st.write(f"相似度：{baseline['score']:.3f}；是否合并：{baseline['decision']}")
-        with b:
-            st.subheader("参考知识库增强方案")
-            st.write(f"判定：{proposed['decision']}；状态：{proposed['status']}；阶段：{proposed['stage']}")
-            st.write(f"置信分：{proposed['confidence']:.3f}")
-            st.json(proposed.get("candidates", []))
-        if run_llm:
-            st.subheader("纯 LLM 基线")
-            st.json(llm_decision(mention, compare, context))
-with tab_eval:
-    if BENCHMARK_PATH.exists():
-        samples = json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))
-        report = evaluate(samples, kb)
-        if report["labeled_count"] == 0:
-            st.info(f"{report['message']} 当前 {report['pending_count']} 条样本待人工标注。")
+
+def show_batch(kb):
+    source = st.radio("输入数据", ["上传 CSV", "内置示例"], horizontal=True)
+    try:
+        if source == "内置示例":
+            with DEMO_MENTIONS_PATH.open(encoding="utf-8-sig", newline="") as stream:
+                text = stream.read()
         else:
-            st.metric("已标注样本", report["labeled_count"])
-            st.json({"baseline": report["baseline"], "improved": report["improved"]})
-            st.dataframe(report["bad_cases"], use_container_width=True)
-    else:
-        st.info("评测集尚未创建。")
-with tab_data:
-    st.dataframe([{"统一社会信用代码": e.get("entity_id") or "待补",
-                   "公司全称": e["standard_name"], "证券代码": e.get("security_code"),
-                   "别名": "、".join(e.get("aliases", [])), "行业": e.get("industry"),
-                   "业务环节": e.get("business_segment")} for e in kb.get("entities", [])],
-                 use_container_width=True)
+            uploaded = st.file_uploader("选择企业提及 CSV", type=["csv"])
+            if uploaded is None:
+                return
+            text = uploaded.getvalue().decode("utf-8-sig")
+        columns, rows = align_csv(text, kb)
+    except (OSError, ValueError) as exc:
+        st.error(f"无法处理 CSV。{exc}")
+        return
+
+    counts = Counter(row["status"] for row in rows)
+    for column, (status, label) in zip(st.columns(3), STATUS_LABELS.items()):
+        column.metric(label, counts[status])
+    st.dataframe(rows)
+    st.download_button("下载对齐结果", render_csv(columns, rows, spreadsheet_safe=True).encode("utf-8-sig"),
+                       file_name="aligned.csv", mime="text/csv")
+
+
+def show_single(kb):
+    with st.form("single-mention"):
+        mention = st.text_input("企业名称或简称", value="通富微电")
+        context = st.text_area("原文上下文", value="通富微电子股份有限公司从事半导体封装测试。")
+        submitted = st.form_submit_button("对齐单条提及")
+    if submitted and mention.strip():
+        baseline, evidence = st.columns(2)
+        baseline.markdown("**名称基线**")
+        baseline.json(resolve_mention(mention, context, kb, use_evidence=False))
+        evidence.markdown("**证据方案**")
+        evidence.json(resolve_mention(mention, context, kb))
+
+
+def show_evaluation(kb):
+    try:
+        with MENTION_BENCHMARK_PATH.open(encoding="utf-8-sig", newline="") as stream:
+            report = evaluate_mentions(stream.read(), kb)
+    except (OSError, ValueError) as exc:
+        st.error(f"无法读取评测。{exc}")
+        return
+
+    verified, pending = st.columns(2)
+    verified.metric("已核验样本", report["verified_count"])
+    pending.metric("待核验样本", report["pending_count"])
+    if not report["ready"]:
+        st.info("每类至少 10 条、总计至少 40 条通过双人复核后生成正式对比结果。")
+        return
+    st.json({"名称基线": report["baseline"], "证据方案": report["evidence"]})
+    if report["cases"]:
+        st.dataframe(report["cases"])
+
+
+st.set_page_config(page_title="中文企业实体对齐", page_icon="🔎", layout="wide")
+st.title("中文企业批量对齐与消歧")
+
+try:
+    kb = load_course_kb()
+except (OSError, ValueError) as exc:
+    st.error(f"无法加载课程参考库。{exc}")
+    st.stop()
+
+st.sidebar.caption(f"参考库 {kb['snapshot_version']}")
+st.sidebar.metric("参考实体", len(kb["entities"]))
+
+batch_tab, single_tab, evaluation_tab, reference_tab = st.tabs(["批量对齐", "单条对齐", "逐条评测", "参考库"])
+with batch_tab:
+    show_batch(kb)
+with single_tab:
+    show_single(kb)
+with evaluation_tab:
+    show_evaluation(kb)
+with reference_tab:
+    st.dataframe([
+        {"实体 ID": entity["entity_id"], "公司全称": entity["standard_name"],
+         "证券代码": entity.get("security_code"), "统一社会信用代码": entity.get("unified_social_credit_code"),
+         "别名": "、".join(entity.get("aliases", []))}
+        for entity in kb["entities"]
+    ])
