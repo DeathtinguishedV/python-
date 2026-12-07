@@ -88,3 +88,17 @@ class CourseEntryTests(unittest.TestCase):
             self.assertNotEqual(run.returncode, 0)
             self.assertIn('mention', run.stderr)
             self.assertEqual(output_path.read_text(encoding='utf-8'), 'existing')
+
+    def test_pending_corpus_reports_readiness_without_formal_scores(self):
+        with TemporaryDirectory() as directory:
+            output_path = Path(directory) / 'evaluation.json'
+
+            run = self.run_cli('evaluate-mentions', '--output', output_path, cwd=directory)
+
+            self.assertEqual(run.returncode, 0, run.stderr)
+            report = json.loads(output_path.read_text(encoding='utf-8'))
+            self.assertEqual(report['verified_count'], 0)
+            self.assertEqual(report['pending_count'], 40)
+            self.assertFalse(report['ready'])
+            self.assertIsNone(report['baseline'])
+            self.assertIsNone(report['evidence'])

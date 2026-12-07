@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
 
 
 def main() -> None:
-    from src.common import load_course_kb
+    from src.common import MENTION_BENCHMARK_PATH, load_course_kb
 
     parser = argparse.ArgumentParser(description="中文金融实体对齐与消歧系统")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -29,6 +29,9 @@ def main() -> None:
     batch.add_argument("--input", type=Path, required=True)
     batch.add_argument("--output", type=Path, required=True)
     sub.add_parser("evaluate", help="评测旧版成对样本")
+    mention_eval = sub.add_parser("evaluate-mentions", help="评测逐条提及的名称和证据方案")
+    mention_eval.add_argument("--input", type=Path, default=MENTION_BENCHMARK_PATH)
+    mention_eval.add_argument("--output", type=Path, required=True)
     args, rest = parser.parse_known_args()
 
     if args.command == "collect":
@@ -53,6 +56,7 @@ def main() -> None:
         run()
     else:
         from src.mention_batch import align_csv, render_csv, write_atomic_text
+        from src.mention_evaluation import evaluate_mentions
 
         if rest:
             parser.error("无法识别的参数 " + " ".join(rest))
@@ -60,9 +64,15 @@ def main() -> None:
             kb = load_course_kb()
             with args.input.open(encoding="utf-8-sig", newline="") as stream:
                 text = stream.read()
-            columns, rows = align_csv(text, kb)
-            write_atomic_text(args.output, render_csv(columns, rows), encoding="utf-8-sig")
-            print(f"已导出 {len(rows)} 条记录至 {args.output}")
+            if args.command == "align-batch":
+                columns, rows = align_csv(text, kb)
+                write_atomic_text(args.output, render_csv(columns, rows), encoding="utf-8-sig")
+                print(f"已导出 {len(rows)} 条记录至 {args.output}")
+            else:
+                report = evaluate_mentions(text, kb)
+                result = json.dumps(report, ensure_ascii=False, indent=2)
+                write_atomic_text(args.output, result + "\n")
+                print(result)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
 
