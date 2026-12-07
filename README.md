@@ -25,6 +25,7 @@ python -m streamlit run app.py
 - 可选列为 `context`、`stock_code`、`credit_code`、`region`。代码以文本读取，保留 `002156` 一类前导零。结构化 ID 列表示当前提及的主体，文档中同时出现的其它代码请留在上下文里。
 - 保留原列、原值和行序，追加 `entity_id`、`canonical_name`、`status`、`candidates`、`evidence`。候选和依据列是 JSON 数组。状态为 `ALIGNED`（已对齐）、`NEEDS_REVIEW`（待复核）或 `UNMATCHED`（未匹配）。后两种状态的实体 ID 和标准名称留空。
 - 输入接受 UTF-8，可带 BOM。输出使用带 BOM 的 UTF-8。命令会在写入前验证整份 CSV，发现问题时返回错误和行号，保留已有结果。
+- 以 `=`、`+`、`-`、`@` 开头的单元格在界面下载中会做公式转义；CLI 默认保留原值，可加 `--spreadsheet-safe` 对下载/导出结果转义。
 
 ## 演示与评测
 

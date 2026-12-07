@@ -18,9 +18,10 @@ TOP_K = 5
 _IDENTITY_EVIDENCE = {"stock_code", "credit_code", "context_full_name"}
 _COUNTERPARTY_CUES = re.compile(
     r"(?:供应商|客户|关联方|交易对方|对手方|被担保人|担保人|债权人|债务人|"
-    r"子公司|母公司|联营企业|合营企业|合作方|采购方|销售方)"
+    r"子公司|母公司|联营企业|合营企业|合作方|采购方|销售方|披露方)"
 )
 _LOCALITY_SUFFIXES = frozenset("市区县镇省鄉乡")
+_LOCALITY_VENUE_CHARS = frozenset("路街道巷号场园厂店桥湖山河江广场馆站港岛大公学院")
 _LOCALITY_CUES = ("位于", "位於", "坐落", "座落", "地处", "地處", "地址", "住所", "注册地", "註冊地", "所在地")
 
 _STOCK_CODE = r"[0-9]{6}(?:\.[A-Z]{2})?"
@@ -114,21 +115,29 @@ def _code_occurrences(pattern: re.Pattern[str], text: str) -> list[tuple[str, bo
     return occurrences
 
 
+def _is_counterparty_position(text: str, start: int, window: int = 24) -> bool:
+    """A value right after a counterparty cue describes another party, not the subject."""
+    return _COUNTERPARTY_CUES.search(text[max(0, start - window):start]) is not None
+
+
 def _is_subject_code(text: str, start: int) -> bool:
-    """A code right after a counterparty cue describes another party, not the subject."""
-    window = text[max(0, start - 24):start]
-    return _COUNTERPARTY_CUES.search(window) is None
+    """Only use a context code when it is not attached to another party."""
+    return not _is_counterparty_position(text, start)
 
 
 def _is_locality(text: str, start: int, end: int) -> bool:
-    """Two-character city names need an address cue; do not match place-name substrings."""
+    """Accept a real locality, not a street, venue, place name, or negated location."""
     term = text[start:end]
+    following = text[end:end + 1]
+    preceding = text[max(0, start - 6):start]
+    if any(marker in preceding for marker in ("不在", "并非", "不是", "非在")):
+        return False
+    if following and following in _LOCALITY_VENUE_CHARS:
+        return False
     if len(term) >= 3:
         return True
-    following = text[end:end + 1]
     if following and following in _LOCALITY_SUFFIXES:
         return True
-    preceding = text[max(0, start - 4):start]
     return preceding.endswith(_LOCALITY_CUES) or preceding.endswith("在")
 
 
@@ -179,6 +188,7 @@ def _context_names(context: str, entities: list[dict[str, Any]], mention: str) -
             match.span() for match in re.finditer(re.escape(name), context)
             if not any(start <= match.start() and match.end() <= end for start, end in spans)
             and not any(start <= match.start() and match.end() <= end for start, end in mention_spans)
+            and not _is_counterparty_position(context, match.start())
         ]
         if occurrences:
             spans.extend(occurrences)
@@ -196,14 +206,15 @@ def _context_terms(context: str, region: str, entities: list[dict[str, Any]]) ->
                 normalized_term = normalize_text(term)
                 if not normalized_term:
                     continue
+                occurrences = [
+                    match.start() for match in re.finditer(re.escape(normalized_term), context)
+                    if not _is_counterparty_position(context, match.start())
+                ]
                 if kind == "business":
-                    if normalized_term in context:
+                    if occurrences:
                         hits[kind, "context", term].add(entity["entity_id"])
                     continue
-                localities = [
-                    match.start() for match in re.finditer(re.escape(normalized_term), context)
-                ]
-                if any(_is_locality(context, start, start + len(normalized_term)) for start in localities):
+                if any(_is_locality(context, start, start + len(normalized_term)) for start in occurrences):
                     hits[kind, "context", term].add(entity["entity_id"])
                 if normalized_term in normalized_region:
                     hits[kind, "region", term].add(entity["entity_id"])

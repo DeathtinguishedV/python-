@@ -215,3 +215,33 @@ class ResolveMentionTest(TestCase):
         result = resolve_mention("三环集团", "公司在潮州。", KB)
         self.assertEqual(result["status"], "ALIGNED")
         self.assertEqual(result["entity_id"], "company-cha")
+
+    def test_discloser_code_is_not_subject_evidence(self):
+        result = resolve_mention("三环集团", "披露方证券代码：300408。三环集团是交易标的。", KB)
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertEqual(result["entity_id"], "")
+
+    def test_counterparty_name_is_not_subject_evidence(self):
+        result = resolve_mention("三环集团", "三环集团向供应商潮州三环（集团）股份有限公司采购原料。", KB)
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertEqual(result["entity_id"], "")
+
+    def test_counterparty_business_term_is_not_subject_evidence(self):
+        result = resolve_mention("三环集团", "客户从事汽车零部件生产。", KB)
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertEqual(result["entity_id"], "")
+
+    def test_street_name_is_not_locality_evidence(self):
+        result = resolve_mention("三环集团", "注册地址：武汉路88号。", KB)
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertEqual(result["entity_id"], "")
+
+    def test_negated_location_is_not_locality_evidence(self):
+        result = resolve_mention("三环集团", "注册地不在武汉。", KB)
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertEqual(result["entity_id"], "")
+
+    def test_venue_name_is_not_locality_evidence(self):
+        result = resolve_mention("三环集团", "三环集团在潮州大学举行发布会。", KB)
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertEqual(result["entity_id"], "")

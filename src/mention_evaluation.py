@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections import Counter
 from typing import Any
@@ -27,11 +28,21 @@ def _review_token(value: str) -> str:
     return ' '.join(unicodedata.normalize('NFKC', value).casefold().split())
 
 
+_CODE_TOKEN = re.compile(r"[0-9A-Z]{2,}(?:\.[0-9A-Z]{2})?")
+
+
 def _input_token(field: str, value: str) -> str:
-    """Normalize exactly like the resolver, so equivalent inputs count once."""
+    """Normalize like the resolver, but keep punctuation that changes code recognition."""
+    normalized = unicodedata.normalize('NFKC', value).strip().upper()
     if field in ('stock_code', 'credit_code'):
-        return unicodedata.normalize('NFKC', value).strip().upper()
-    return normalize_text(value)
+        return normalized
+    if field == 'mention' and _CODE_TOKEN.fullmatch(normalized):
+        return normalized
+    base = normalize_text(value)
+    if field == 'context':
+        codes = ','.join(_CODE_TOKEN.findall(normalized))
+        return f'{base}|{codes}'
+    return base
 
 
 def _verified_rows(rows: list[dict[str, str]], entity_ids: set[str]) -> list[dict[str, str]]:

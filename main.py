@@ -28,6 +28,7 @@ def main() -> None:
     batch = sub.add_parser("align-batch", help="使用课程参考库对齐 CSV 并导出结果")
     batch.add_argument("--input", type=Path, required=True)
     batch.add_argument("--output", type=Path, required=True)
+    batch.add_argument("--spreadsheet-safe", action="store_true", help="转义以 = + - @ 开头的单元格")
     sub.add_parser("evaluate", help="评测旧版成对样本")
     mention_eval = sub.add_parser("evaluate-mentions", help="评测逐条提及的名称和证据方案")
     mention_eval.add_argument("--input", type=Path, default=MENTION_BENCHMARK_PATH)
@@ -66,7 +67,7 @@ def main() -> None:
                 text = stream.read()
             if args.command == "align-batch":
                 columns, rows = align_csv(text, kb)
-                write_atomic_text(args.output, render_csv(columns, rows), encoding="utf-8-sig")
+                write_atomic_text(args.output, render_csv(columns, rows, spreadsheet_safe=args.spreadsheet_safe), encoding="utf-8-sig")
                 print(f"已导出 {len(rows)} 条记录至 {args.output}")
             else:
                 report = evaluate_mentions(text, kb)

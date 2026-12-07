@@ -86,6 +86,15 @@ class MentionEvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'variant'):
             evaluate_mentions(as_csv([*rows, variant]), SNAPSHOT)
 
+    def test_identifier_syntax_is_preserved_in_deduplication(self):
+        rows = verified_fixture()
+        first = dict(rows[0], mention_id='code-a', context='证券代码 300408.SZ')
+        second = dict(rows[0], mention_id='code-b', context='证券代码 300408SZ')
+
+        report = evaluate_mentions(as_csv([*rows, first, second]), SNAPSHOT)
+
+        self.assertEqual(report['verified_count'], 42)
+
     def test_invalid_expected_entity_or_scenario_outcome_is_rejected(self):
         examples = [
             {'expected_entity_id': 'unknown-id'},
