@@ -16,6 +16,12 @@ MINIMUM_NAME_SCORE = 0.78
 MINIMUM_NAME_GAP = 0.08
 TOP_K = 5
 _IDENTITY_EVIDENCE = {"stock_code", "credit_code", "context_full_name"}
+_COUNTERPARTY_CUES = re.compile(
+    r"(?:供应商|客户|关联方|交易对方|对手方|被担保人|担保人|债权人|债务人|"
+    r"子公司|母公司|联营企业|合营企业|合作方|采购方|销售方)"
+)
+_LOCALITY_SUFFIXES = frozenset("市区县镇省鄉乡")
+_LOCALITY_CUES = ("位于", "位於", "坐落", "座落", "地处", "地處", "地址", "住所", "注册地", "註冊地", "所在地")
 
 _STOCK_CODE = r"[0-9]{6}(?:\.[A-Z]{2})?"
 _CREDIT_CODE = r"[0-9A-Z]{2}[0-9]{6}[0-9A-Z]{10}"
@@ -98,34 +104,62 @@ def _subject_identifiers(
     ]
 
 
-def _codes_in_context(pattern: re.Pattern[str], text: str) -> dict[str, bool]:
-    codes: dict[str, bool] = {}
+def _code_occurrences(pattern: re.Pattern[str], text: str) -> list[tuple[str, bool, int]]:
+    occurrences = []
     for match in pattern.finditer(text):
         if labeled := match.group("labeled"):
-            codes[labeled] = True
+            occurrences.append((labeled, True, match.start()))
         else:
-            codes.setdefault(match.group("unlabeled"), False)
-    return codes
+            occurrences.append((match.group("unlabeled"), False, match.start()))
+    return occurrences
+
+
+def _is_subject_code(text: str, start: int) -> bool:
+    """A code right after a counterparty cue describes another party, not the subject."""
+    window = text[max(0, start - 24):start]
+    return _COUNTERPARTY_CUES.search(window) is None
+
+
+def _is_locality(text: str, start: int, end: int) -> bool:
+    """Two-character city names need an address cue; do not match place-name substrings."""
+    term = text[start:end]
+    if len(term) >= 3:
+        return True
+    following = text[end:end + 1]
+    if following and following in _LOCALITY_SUFFIXES:
+        return True
+    preceding = text[max(0, start - 4):start]
+    return preceding.endswith(_LOCALITY_CUES) or preceding.endswith("在")
 
 
 def _context_identifiers(context: str, indexes: dict[str, dict[str, set[str]]]) -> list[_Signal]:
     text = _code_text(context)
     stocks = indexes["stock_code"]
     credits = indexes["credit_code"]
+    stock_codes: dict[str, bool] = {}
+    for code, labeled, start in _code_occurrences(_CONTEXT_STOCK_CODE, text):
+        if not _is_subject_code(text, start):
+            continue
+        if labeled or code.split(".", 1)[0] in stocks:
+            stock_codes[code] = True
+    credit_codes: dict[str, bool] = {}
+    for code, labeled, start in _code_occurrences(_CONTEXT_CREDIT_CODE, text):
+        if not _is_subject_code(text, start):
+            continue
+        if labeled or code in credits:
+            credit_codes[code] = True
     signals = [
         _Signal("stock_code", "context", code, stocks.get(code, set()))
-        for code, labeled in _codes_in_context(_CONTEXT_STOCK_CODE, text).items()
-        if labeled or code.split(".", 1)[0] in stocks
+        for code in stock_codes
     ]
     signals.extend(
         _Signal("credit_code", "context", code, credits.get(code, set()))
-        for code, labeled in _codes_in_context(_CONTEXT_CREDIT_CODE, text).items()
-        if labeled or code in credits
+        for code in credit_codes
     )
     return signals
 
 
-def _context_names(context: str, entities: list[dict[str, Any]]) -> list[_Signal]:
+def _context_names(context: str, entities: list[dict[str, Any]], mention: str) -> list[_Signal]:
     names: dict[str, set[str]] = defaultdict(set)
     originals = {}
     for entity in entities:
@@ -133,13 +167,18 @@ def _context_names(context: str, entities: list[dict[str, Any]]) -> list[_Signal
         if name:
             names[name].add(entity["entity_id"])
             originals[name] = entity["standard_name"]
+    mention_norm = normalize_text(mention)
+    mention_spans = [
+        match.span() for match in re.finditer(re.escape(mention_norm), context)
+    ] if mention_norm else []
     spans: list[tuple[int, int]] = []
     signals = []
     for name in sorted(names, key=lambda value: (-len(value), value)):
-        # A name entirely inside a longer legal name is not a second mention.
+        # A name inside a longer legal name or inside the mention itself is not independent evidence.
         occurrences = [
             match.span() for match in re.finditer(re.escape(name), context)
             if not any(start <= match.start() and match.end() <= end for start, end in spans)
+            and not any(start <= match.start() and match.end() <= end for start, end in mention_spans)
         ]
         if occurrences:
             spans.extend(occurrences)
@@ -155,9 +194,18 @@ def _context_terms(context: str, region: str, entities: list[dict[str, Any]]) ->
         for kind in ("region", "business"):
             for term in terms.get(kind, []):
                 normalized_term = normalize_text(term)
-                if normalized_term and normalized_term in context:
+                if not normalized_term:
+                    continue
+                if kind == "business":
+                    if normalized_term in context:
+                        hits[kind, "context", term].add(entity["entity_id"])
+                    continue
+                localities = [
+                    match.start() for match in re.finditer(re.escape(normalized_term), context)
+                ]
+                if any(_is_locality(context, start, start + len(normalized_term)) for start in localities):
                     hits[kind, "context", term].add(entity["entity_id"])
-                if kind == "region" and normalized_term and normalized_term in normalized_region:
+                if normalized_term in normalized_region:
                     hits[kind, "region", term].add(entity["entity_id"])
     return [_Signal(kind, field, term, entity_ids) for (kind, field, term), entity_ids in sorted(hits.items())]
 
@@ -213,7 +261,7 @@ def resolve_mention(
             plausible = [entities[entity_id] for entity_id in sorted(eligible)]
             normalized_context = normalize_text(context)
             signals.extend(_context_identifiers(context, indexes))
-            signals.extend(_context_names(normalized_context, plausible))
+            signals.extend(_context_names(normalized_context, plausible, mention))
             signals.extend(_context_terms(normalized_context, region, plausible))
 
     decision = _select(name_matches, eligible, signals, use_evidence=use_evidence)

@@ -6,6 +6,7 @@ import unicodedata
 from collections import Counter
 from typing import Any
 
+from src.common import normalize_text
 from src.mention_batch import EVIDENCE_COLUMNS, read_mentions_csv, resolve_row
 
 
@@ -24,6 +25,13 @@ MINIMUM_PER_SCENARIO = 10
 
 def _review_token(value: str) -> str:
     return ' '.join(unicodedata.normalize('NFKC', value).casefold().split())
+
+
+def _input_token(field: str, value: str) -> str:
+    """Normalize exactly like the resolver, so equivalent inputs count once."""
+    if field in ('stock_code', 'credit_code'):
+        return unicodedata.normalize('NFKC', value).strip().upper()
+    return normalize_text(value)
 
 
 def _verified_rows(rows: list[dict[str, str]], entity_ids: set[str]) -> list[dict[str, str]]:
@@ -55,7 +63,7 @@ def _verified_rows(rows: list[dict[str, str]], entity_ids: set[str]) -> list[dic
         if expected_status != 'ALIGNED' and expected_id:
             raise ValueError(f'{record} 的待复核或未匹配标注须留空预期实体 ID')
 
-        model_input = tuple(_review_token(row.get(field, '')) for field in ('mention', *EVIDENCE_COLUMNS))
+        model_input = tuple(_input_token(field, row.get(field, '')) for field in ('mention', *EVIDENCE_COLUMNS))
         if model_input in seen_inputs:
             raise ValueError(f'{record} 与另一条已核验记录的名称及证据输入重复')
         seen_inputs.add(model_input)

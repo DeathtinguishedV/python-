@@ -194,3 +194,24 @@ class ResolveMentionTest(TestCase):
         result = resolve_mention("青海雪原餐饮服务有限公司", "关联方的证券代码：300408.SZ。", KB)
         self.assertEqual(result["status"], "UNMATCHED")
         self.assertEqual(result["entity_id"], "")
+
+    def test_counterparty_context_code_is_not_subject_evidence(self):
+        result = resolve_mention("三环集团", "供应商证券代码为300408。", KB)
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertEqual(result["entity_id"], "")
+
+    def test_repeated_branch_name_is_not_independent_evidence(self):
+        mention = "通富微电子股份有限公司北京分公司"
+        result = resolve_mention(mention, f"{mention}发布公告。", KB)
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertEqual(result["entity_id"], "")
+
+    def test_region_substring_in_place_name_is_not_locality_evidence(self):
+        result = resolve_mention("三环集团", "活动地点：潮州公园。", KB)
+        self.assertEqual(result["status"], "NEEDS_REVIEW")
+        self.assertEqual(result["entity_id"], "")
+
+    def test_locality_cue_still_resolves_shared_alias(self):
+        result = resolve_mention("三环集团", "公司在潮州。", KB)
+        self.assertEqual(result["status"], "ALIGNED")
+        self.assertEqual(result["entity_id"], "company-cha")

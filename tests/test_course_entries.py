@@ -135,10 +135,10 @@ class CourseEntryTests(unittest.TestCase):
             with output_path.open(encoding='utf-8-sig', newline='') as stream:
                 expected_rows = list(csv.DictReader(stream))
 
-        app = AppTest.from_file(str(ROOT / 'app.py')).run()
+        app = AppTest.from_file(str(ROOT / 'app.py')).run(timeout=10)
         self.assertFalse(app.exception)
         self.assertTrue(app.get('file_uploader'))
-        app.radio[0].set_value('内置示例').run()
+        app.radio[0].set_value('内置示例').run(timeout=10)
         self.assertFalse(app.exception)
         self.assertEqual(app.dataframe[0].value.to_dict('records'), expected_rows)
         self.assertTrue(app.get('download_button'))

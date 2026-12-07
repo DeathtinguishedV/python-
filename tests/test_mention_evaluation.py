@@ -78,6 +78,14 @@ class MentionEvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'duplicate'):
             evaluate_mentions(as_csv([*rows, duplicate]), SNAPSHOT)
 
+    def test_equivalent_inputs_after_resolver_normalization_are_rejected(self):
+        rows = verified_fixture()
+        rows[0]['mention'] = '甲方实业股份有限公司'
+        variant = dict(rows[0], mention_id='variant', mention='甲方实业（股份有限公司）')
+
+        with self.assertRaisesRegex(ValueError, 'variant'):
+            evaluate_mentions(as_csv([*rows, variant]), SNAPSHOT)
+
     def test_invalid_expected_entity_or_scenario_outcome_is_rejected(self):
         examples = [
             {'expected_entity_id': 'unknown-id'},
