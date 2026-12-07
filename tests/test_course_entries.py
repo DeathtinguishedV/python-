@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -102,3 +103,46 @@ class CourseEntryTests(unittest.TestCase):
             self.assertFalse(report['ready'])
             self.assertIsNone(report['baseline'])
             self.assertIsNone(report['evidence'])
+
+    def test_demo_covers_alignment_disambiguation_conflict_and_out_of_kb(self):
+        from src.common import DEMO_MENTIONS_PATH, load_course_kb
+        from src.mention_batch import align_csv
+
+        _, rows = align_csv(DEMO_MENTIONS_PATH.read_text(encoding='utf-8-sig'), load_course_kb())
+        decisions = {row['mention_id']: (row['status'], row['entity_id']) for row in rows}
+
+        self.assertEqual(decisions, {
+            'D01': ('ALIGNED', 'org-0001'),
+            'D02': ('ALIGNED', 'org-0001'),
+            'D03': ('ALIGNED', 'org-0002'),
+            'D04': ('ALIGNED', 'org-0003'),
+            'D05': ('NEEDS_REVIEW', ''),
+            'D06': ('UNMATCHED', ''),
+            'D07': ('NEEDS_REVIEW', ''),
+        })
+
+    @unittest.skipUnless(find_spec('streamlit'), 'Streamlit is not installed')
+    def test_streamlit_demo_matches_batch_command(self):
+        from streamlit.testing.v1 import AppTest
+
+        with TemporaryDirectory() as directory:
+            output_path = Path(directory) / 'aligned.csv'
+            run = self.run_cli(
+                'align-batch', '--input', ROOT / 'demo' / 'mentions.csv', '--output', output_path,
+                cwd=directory,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+            with output_path.open(encoding='utf-8-sig', newline='') as stream:
+                expected_rows = list(csv.DictReader(stream))
+
+        app = AppTest.from_file(str(ROOT / 'app.py')).run()
+        self.assertFalse(app.exception)
+        self.assertTrue(app.get('file_uploader'))
+        app.radio[0].set_value('内置示例').run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.dataframe[0].value.to_dict('records'), expected_rows)
+        self.assertTrue(app.get('download_button'))
+
+
+if __name__ == '__main__':
+    unittest.main()
