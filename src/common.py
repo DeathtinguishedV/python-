@@ -13,6 +13,11 @@ RAW = DATA / "raw"
 PROCESSED = DATA / "processed"
 KB_PATH = DATA / "reference_kb.json"
 BENCHMARK_PATH = ROOT / "benchmark" / "alignment_test_set.json"
+COURSE_KB_PATH = DATA / "course_reference_kb.json"
+
+
+def load_course_kb() -> dict[str, Any]:
+    return json.loads(COURSE_KB_PATH.read_text(encoding="utf-8"))
 
 
 def normalize_text(value: Any) -> str:
