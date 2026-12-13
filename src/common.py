@@ -2,17 +2,18 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import unicodedata
 from pathlib import Path
 from typing import Any, Iterable
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("FIN_ENTITY_HOME") or Path(__file__).resolve().parents[1])
 DATA = ROOT / "data"
 RAW = DATA / "raw"
 PROCESSED = DATA / "processed"
 KB_PATH = DATA / "reference_kb.json"
-BENCHMARK_PATH = ROOT / "benchmark" / "alignment_test_set.json"
+BENCHMARK_PATH = ROOT / "benchmark" / "alignment_test_set_verified.json"
 COURSE_KB_PATH = DATA / "course_reference_kb.json"
 MENTION_BENCHMARK_PATH = ROOT / "benchmark" / "mention_eval.csv"
 DEMO_MENTIONS_PATH = ROOT / "demo" / "mentions.csv"
