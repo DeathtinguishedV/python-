@@ -49,7 +49,14 @@ class DocumentTests(unittest.TestCase):
         for verb in ('投资', '收购', '签约'):
             hits = extract_mentions(f'通富微电{verb}上海中微半导体股份有限公司。', self.kb)
             self.assertEqual([hit['mention'] for hit in hits], ['通富微电'])
-        self.assertEqual(extract_mentions('通富微电投资有限公司', self.kb), [])
+
+    def test_investment_in_a_longer_company_name_is_not_a_relation(self):
+        from src.knowledge import load_full_kb
+        for kb in (self.kb, load_full_kb()):
+            for suffix in ('', '管理', '发展', '控股', '集团', '（上海）', '基金管理'):
+                with self.subTest(suffix=suffix):
+                    text = f'通富微电投资{suffix}有限公司发布业绩公告。'
+                    self.assertEqual(extract_mentions(text, kb), [])
 
     def test_clean_text_fallback_offsets_work_in_both_outputs(self):
         source = {'clean_text': '  <b>通富微电</b> ', 'title': '明阳电气'}
