@@ -87,3 +87,18 @@ class ExperimentsTests(unittest.TestCase):
             src.write_bytes(text.replace('verified', 'pending').encode())
             subprocess.run([*cmd, str(dst)], check=True, capture_output=True)
             self.assertIsNone(json.loads(dst.read_bytes())['ranking'])
+
+    def test_report_cannot_replace_full_kb_or_registry(self):
+        import os
+        with TemporaryDirectory() as temp:
+            data = Path(temp) / 'data'
+            data.mkdir()
+            (data / 'course_reference_kb.json').write_text(json.dumps(SNAPSHOT), encoding='utf-8')
+            for name in ('reference_kb.json', 'identity_registry.json'):
+                target = data / name
+                target.write_bytes(b'original')
+                run = subprocess.run([sys.executable, '-m', 'src.experiments', '--output', str(target)],
+                                     env={**os.environ, 'FIN_ENTITY_HOME': temp}, text=True, capture_output=True)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn('覆盖', run.stderr)
+                self.assertEqual(target.read_bytes(), b'original')
