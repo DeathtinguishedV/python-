@@ -8,7 +8,7 @@ import sys
 
 from src.common import load_course_kb
 from src.knowledge import load_full_kb, lookup_id
-from src.mention_batch import EVIDENCE_COLUMNS, resolve_row
+from src.mention_batch import EVIDENCE_COLUMNS, read_json_line, resolve_row
 
 
 def _tool(name, description, required, optional=()):
@@ -34,6 +34,8 @@ def call_tool(name: str, arguments: dict, kb: dict) -> dict:
     schema = TOOLS[name]["parameters"]
     if arguments.keys() - schema["properties"].keys() or not all(isinstance(x, str) for x in arguments.values()):
         raise ValueError("请按工具定义提供字符串参数，不能传入预设判定")
+    for value in arguments.values():
+        value.encode("utf-8")
     required = schema["required"][0]
     if not arguments.get(required, "").strip():
         raise ValueError(f"缺少 {required}")
@@ -57,16 +59,21 @@ def main():
     parser.add_argument("--snapshot", choices=["course", "full"], default="full")
     parser.add_argument("--schema", action="store_true", help="列出可注册的工具")
     args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
     if args.schema:
         print(json.dumps(list(TOOLS.values()), ensure_ascii=False, indent=2))
         return
     kb = load_course_kb() if args.snapshot == "course" else load_full_kb()
-    for line in sys.stdin:
+    # 按行解码，避免一行损坏的字节导致后续请求被丢弃。
+    for index, line in enumerate(sys.stdin.buffer, 1):
         try:
-            request = json.loads(line)
+            text = line.decode("utf-8-sig" if index == 1 else "utf-8")
+            request = read_json_line(text, index)
             if not isinstance(request, dict):
                 raise ValueError("每行请输入一个 JSON 对象")
             result = call_tool(request.get("name"), request.get("arguments"), kb)
+        except UnicodeError:
+            result = {"error": "请使用 UTF-8 编码和完整的 Unicode 字符"}
         except (ValueError, RecursionError) as exc:
             result = {"error": str(exc)}
         print(json.dumps(result, ensure_ascii=False), flush=True)

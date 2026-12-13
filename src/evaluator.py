@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,7 @@ if str(ROOT) not in sys.path:
 from src.aligner_baseline import literal_decision
 from src.resolver import resolve_pair
 from src.knowledge import load_full_kb
-from src.common import BENCHMARK_PATH, KB_PATH, PROCESSED, normalize_text
+from src.common import BENCHMARK_PATH, KB_PATH, PROCESSED, check_export_path
 from src.mention_batch import write_atomic_text
 
 
@@ -33,6 +34,15 @@ def metrics(gold: list[bool], predicted: list[bool]) -> dict[str, Any]:
             "specificity": tn / negatives if negatives else None}
 
 
+def _pair_token(value: str) -> str:
+    # Punctuation and internal spaces affect code recognition in both names and context.
+    return unicodedata.normalize("NFKC", value).strip().upper()
+
+
+def _is_labeled(row: dict[str, Any]) -> bool:
+    return row.get("annotation_status") == "verified" and type(row["gold_same"]) is bool
+
+
 def evaluate(samples: list[dict[str, Any]], kb: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(samples, list) or not samples:
         raise ValueError("评测数据应为非空 JSON 数组")
@@ -45,30 +55,30 @@ def evaluate(samples: list[dict[str, Any]], kb: dict[str, Any]) -> dict[str, Any
                 raise ValueError(f"每条记录都需要非空文本 {field}")
         if not isinstance(row.get("context", ""), str):
             raise ValueError("context 必须是字符串")
+        if "snapshot_version" in row and row["snapshot_version"] != kb.get("snapshot_version"):
+            raise ValueError(f"{row['sample_id']} 的参考库版本与当前快照不一致")
         if row["sample_id"] in seen_ids:
             raise ValueError("重复样本编号 " + row["sample_id"])
         seen_ids.add(row["sample_id"])
     by_input: dict[tuple[str, str, str], dict[str, Any]] = {}
     duplicate_sample_ids = []
     for row in samples:
-        mentions = sorted((normalize_text(row.get("mention_a", "")),
-                           normalize_text(row.get("mention_b", ""))))
-        key = (*mentions, normalize_text(row.get("context", "")))
+        mentions = sorted((_pair_token(row["mention_a"]), _pair_token(row["mention_b"])))
+        key = (*mentions, _pair_token(row.get("context", "")))
         previous = by_input.get(key)
         if previous is None:
             by_input[key] = row
             continue
-        if previous.get("gold_same") != row.get("gold_same"):
+        if _is_labeled(row) and _is_labeled(previous) and previous["gold_same"] != row["gold_same"]:
             raise ValueError(f"重复输入的人工标签冲突：{previous['sample_id']} 与 {row['sample_id']}")
-        if row.get("annotation_status") == "verified" and previous.get("annotation_status") != "verified":
+        if _is_labeled(row) and not _is_labeled(previous):
             by_input[key] = row
             duplicate_sample_ids.append(previous["sample_id"])
         else:
             duplicate_sample_ids.append(row["sample_id"])
 
     unique_samples = list(by_input.values())
-    labeled = [x for x in unique_samples if type(x.get("gold_same")) is bool
-               and x.get("annotation_status") == "verified"]
+    labeled = [x for x in unique_samples if _is_labeled(x)]
     labeled_ids = {x["sample_id"] for x in labeled}
     pending = [x for x in unique_samples if x["sample_id"] not in labeled_ids]
     common = {"snapshot_version": kb.get("snapshot_version"), "pending_samples": pending}
@@ -154,9 +164,8 @@ def main() -> None:
     parser.add_argument("--kb", type=Path, default=KB_PATH)
     parser.add_argument("--output", type=Path, default=PROCESSED / "evaluation.json")
     args = parser.parse_args()
-    if args.output.resolve() in (args.benchmark.resolve(), args.kb.resolve()):
-        parser.error("输出文件不能覆盖标注或知识库")
     try:
+        check_export_path(args.output, args.benchmark, args.kb)
         samples = json.loads(args.benchmark.read_text(encoding="utf-8-sig"))
         report = evaluate(samples, load_full_kb(args.kb))
         args.output.parent.mkdir(parents=True, exist_ok=True)

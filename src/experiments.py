@@ -10,7 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from time import perf_counter
 
-from src.common import COURSE_KB_PATH, MENTION_BENCHMARK_PATH, load_course_kb
+from src.common import MENTION_BENCHMARK_PATH, check_export_path, load_course_kb
 from src.mention_batch import read_mentions_csv, resolve_row, write_atomic_text
 from src.mention_evaluation import evaluate_mentions
 
@@ -138,13 +138,10 @@ def main() -> None:
     options.add_argument("--embedding-dir", type=Path, help="本地句向量模型目录")
     options.add_argument("--llm-file", type=Path, help="本地 GGUF 对话模型")
     args = parser.parse_args()
-    protected = (args.input, args.llm_file, COURSE_KB_PATH, MENTION_BENCHMARK_PATH)
-    destination = args.output.resolve()
-    if destination in {p.resolve() for p in protected if p} or (
-        args.embedding_dir and destination.is_relative_to(args.embedding_dir.resolve())
-    ):
-        parser.error("请使用独立的报告文件，不能覆盖输入、参考库或模型")
     try:
+        check_export_path(args.output, args.input, args.llm_file)
+        if args.embedding_dir and args.output.resolve().is_relative_to(args.embedding_dir.resolve()):
+            parser.error("请使用独立的报告文件，不能覆盖模型")
         text = args.input.read_bytes().decode("utf-8")
         report = run_experiment(text, load_course_kb(), embedding_dir=args.embedding_dir, llm_file=args.llm_file)
         write_atomic_text(args.output, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
