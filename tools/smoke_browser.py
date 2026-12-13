@@ -51,7 +51,7 @@ def trial(browser):
             "name": "test." + fmt.lower(), "mimeType": "text/plain",
             "buffer": template.replace("武汉", "潮州").encode(),
         })
-        text(page, "开始对齐").last.click()
+        page.get_by_role("button", name="开始对齐", exact=True).click()
         result = download(page, f"下载完整结果 · {fmt}（3 条）")
         rows = json.loads(result) if fmt == "JSON" else list(csv.DictReader(io.StringIO(result)))
         assert rows[2]["entity_id"] == "org-0002"

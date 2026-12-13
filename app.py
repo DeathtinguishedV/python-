@@ -1,12 +1,14 @@
 """Guided, session-local interface to the offline enterprise resolver."""
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
 
 import streamlit as st
 
-from src.common import DEMO_MENTIONS_PATH, MENTION_BENCHMARK_PATH, load_course_kb
+from src.common import BENCHMARK_PATH, DEMO_MENTIONS_PATH, MENTION_BENCHMARK_PATH, load_course_kb
+from src.knowledge import load_full_kb
 from src.mention_batch import align_records, read_records, render_records
 from src.mention_evaluation import evaluate_mentions
 from src.presentation import FIELDS, SIGNALS, STATUS, group_view, reason, result_view
@@ -154,8 +156,8 @@ def batch_page(kb):
           <span></span><div><em>武汉</em>三环集团有限公司</div></div>
         </div>""")
     steps = ("选择数据", "开始对齐", "查看与下载")
-    active = 3 if "batch" in st.session_state else (2 if st.session_state.get(
-        f"input_{st.session_state.get('generation', 0)}") else 1)
+    uploader_key = f"input_{st.session_state.get('generation', 0)}"
+    active = 3 if "batch" in st.session_state else 2 if st.session_state.get(uploader_key) else 1
     st.html('<div class="steps">' + "".join(
         f"<div><small>0{i}</small>{'<strong>' if i == active else ''}{name}{'</strong>' if i == active else ''}</div>"
         for i, name in enumerate(steps, 1)) + "</div>")
@@ -192,17 +194,50 @@ def single_page(kb):
 
 
 def evaluation_page(kb):
-    report = evaluate_mentions(MENTION_BENCHMARK_PATH.read_text(encoding="utf-8-sig"), kb)
-    st.subheader("逐条核验进度")
+    st.subheader("逐条核验进度 · 课程库")
+    with st.expander("用已完成的双人复核表评测"):
+        st.caption("仅上传按盲审流程生成的共识 CSV。文件只在当前会话中使用。")
+        upload = st.file_uploader("选择共识表", type=["csv"], key="consensus")
+    try:
+        text = (upload.getvalue() if upload else MENTION_BENCHMARK_PATH.read_bytes()).decode("utf-8-sig")
+        report = evaluate_mentions(text, kb)
+    except (OSError, ValueError) as exc:
+        st.error(f"无法读取复核表。{exc}")
+        return
     st.write(f"已核验 {report['verified_count']} 条，待核验 {report['pending_count']} 条。")
     if not report["ready"]:
         st.info("同一法人、同名消歧、待复核和库外企业四类样本，每类至少完成 10 条双人核验后显示正式成绩。")
         st.write("可回到批量对齐体验示例。示例只展示行为，不参与评分。")
         return
-    st.table([{"方案": title, **report[key]["overall"]} for title, key in
-              [("仅用名称", "baseline"), ("结合证据", "evidence")]])
+    titles = {"count": "样本", "correct_links": "正确链接", "wrong_links": "错链",
+              "unsafe_auto_links": "错误自动链接", "precision": "精确率", "coverage": "覆盖率",
+              "review_rate": "待复核率", "unmatched_rate": "未匹配率"}
+    st.table([{"方案": name, **{label: report[key]["overall"][k] for k, label in titles.items()}}
+              for name, key in (("仅用名称", "baseline"), ("结合证据", "evidence"))])
     with st.expander("分场景指标与错误案例"):
         st.json(report)
+
+
+def pair_evaluation_page():
+    from src.evaluator import evaluate
+
+    st.subheader("成对评测 · 51 家完整库")
+    st.caption("核对两条名称是否属于同一法人。该评测与六家课程库的逐条链接评测独立。")
+    if st.button("查看成对评测结果"):
+        try:
+            report = evaluate(json.loads(BENCHMARK_PATH.read_bytes()), load_full_kb())
+        except (ValueError, OSError) as exc:
+            st.error(f"无法生成报告。{exc}")
+            return
+        st.write(f"原始 {report['sample_count']} 条，去重后 {report['unique_sample_count']} 条，"
+                 f"计分 {report['labeled_count']} 条，待核验 {report['pending_count']} 条。")
+        if not report["labeled_count"]:
+            return
+        st.table([{"方案": title, "负例误合并数": report[key]["fp"],
+                   "误合并率": report[key]["false_merge_rate"]} for title, key in
+                  (("仅用名称", "baseline"), ("结合证据", "improved"))])
+        st.write(f"两侧均已确定 {report['resolved_pair_count']} 条，仍需复核 {report['abstained_pair_count']} 条。")
+        st.info(" ".join(report["limitations"]))
 
 
 def main():
@@ -225,6 +260,8 @@ def main():
                 single_page(kb)
             elif page == "评测":
                 evaluation_page(kb)
+                st.divider()
+                pair_evaluation_page()
             else:
                 st.subheader("课程参考库")
                 st.write("可以用这些企业的全称、简称和曾用名试试对齐。")

@@ -171,5 +171,19 @@ class CourseEntryTests(unittest.TestCase):
         self.assertTrue(app.get('download_button'))
 
 
+@unittest.skipUnless(find_spec('streamlit'), 'Streamlit is not installed')
+class GuidedPageTests(unittest.TestCase):
+    def test_pair_results_and_course_readiness_are_separate(self):
+        from streamlit.testing.v1 import AppTest
+        app = AppTest.from_file(str(ROOT / "app.py")).run(timeout=10)
+        app.get("pills")[0].set_value("评测").run()
+        self.assertFalse(app.exception)
+        self.assertIn("40 条", " ".join(m.value for m in app.markdown))
+        app.button[0].click().run()
+        self.assertFalse(app.exception)
+        self.assertIn("待核验 2 条", " ".join(m.value for m in app.markdown))
+        self.assertTrue(any("没有同一主体正例" in item.value for item in app.info))
+
+
 if __name__ == '__main__':
     unittest.main()
