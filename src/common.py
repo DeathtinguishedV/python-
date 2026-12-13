@@ -51,3 +51,10 @@ def latest_jsonl(folder: Path) -> Path | None:
 
 def unique(values: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(v.strip() for v in values if v and v.strip()))
+
+
+def spreadsheet_safe_value(value: Any) -> Any:
+    """Protect formula-like cells in downloads, including indented values."""
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
