@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from financial_text_pipeline import clean_text
-from src.common import PROCESSED, RAW, latest_jsonl
-from src.mention_batch import write_atomic_text
+from src.common import PROCESSED, RAW, check_export_path, latest_jsonl
+from src.mention_batch import read_json_line, write_atomic_text
 
 FEATURE_TERMS = {
     "industry": ["半导体", "电子元件", "证券", "设备", "晶圆", "封装测试", "芯片设计", "电路板"],
@@ -29,9 +29,10 @@ _TAGS = re.compile(r"</?[a-zA-Z][^>]*>|[\u200b-\u200f\ufeff\u3000]")
 _CODE = re.compile(r"(?<![A-Za-z0-9_.])[0-9]{6}(?:\.[A-Za-z]{2})?(?![A-Za-z0-9_]|\.[A-Za-z0-9_])")
 _CODE_LABEL = re.compile(r"(?:证券|證券|股票)(?:代码|代碼|代号|代號)\s*(?:为|為|是)?\s*:?\s*$")
 # 抑制“中微半导”嵌在“上海中微半导体股份有限公司”一类更长、未知主体中的误报。
+_COMPANY_SUFFIX = r"(?:股份有限公司|有限公司|股份公司|有限责任公司|分公司)"
 _LONGER_COMPANY = re.compile(
-    r"(?:(?!与|和|向|为|及|、|供应商|客户)[\u4e00-\u9fff()]){0,12}"
-    r"(?:有限公司|股份公司|有限责任公司|分公司)"
+    rf"(?:(?!与|和|向|为|及|、|供应商|客户|收购|签约|投资(?!{_COMPANY_SUFFIX}))[\u4e00-\u9fff()]){{0,12}}"
+    + _COMPANY_SUFFIX
 )
 
 
@@ -121,8 +122,9 @@ def extract_record(record: dict[str, Any], kb: dict[str, Any], *, row: int = 1) 
     if clean_text(title) and not any(title in raw for raw in texts.values()):
         texts["title"] = title
     content = clean_text(" ".join(texts.values()))
+    # 输出中的 clean_text 会规范化。回退原文始终在 text_for_alignment 的开头，偏移不变。
     mentions = [
-        {**hit, "source_field": field}
+        {**hit, "source_field": "text_for_alignment" if field == "clean_text" else field}
         for field, raw in texts.items() for hit in extract_mentions(raw, kb)
     ]
     features = {name: [term for term in terms if term.lower() in content.lower()]
@@ -156,9 +158,11 @@ def document_mentions(records: list[dict[str, Any]], kb: dict[str, Any]) -> list
     for row, record in enumerate(records, 1):
         doc = extract_record(record, kb, row=row)
         for hit in doc["mentions"]:
+            # 对齐表定位的是输入 JSONL 的原字段，不能引用清洗时产生的字段。
+            field = "clean_text" if hit["source_field"] == "text_for_alignment" else hit["source_field"]
             rows.append({
-                "mention_id": f"doc-{row}-{hit['source_field']}-{hit['start']}-{hit['end']}",
-                "source_row": row, "source_doc": doc["source_doc"], "source_field": hit["source_field"],
+                "mention_id": f"doc-{row}-{field}-{hit['start']}-{hit['end']}",
+                "source_row": row, "source_doc": doc["source_doc"], "source_field": field,
                 "mention": hit["mention"], "context": hit["context"],
                 "start": hit["start"], "end": hit["end"],
             })
@@ -174,9 +178,13 @@ def read_documents(path: Path) -> list[dict[str, Any]]:
             if not line.strip():
                 continue
             try:
-                record = json.loads(line)
+                record = read_json_line(line, line_no)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"第 {line_no} 行 JSON 格式错误（第 {exc.colno} 列）") from exc
+            except UnicodeEncodeError as exc:
+                raise ValueError(f"第 {line_no} 行含有不完整的 Unicode 字符") from exc
+            except RecursionError as exc:
+                raise ValueError(f"第 {line_no} 行 JSON 嵌套层级过多") from exc
             if not isinstance(record, dict):
                 raise ValueError(f"第 {line_no} 行应为一个 JSON 文档对象")
             records.append(record)
@@ -192,9 +200,8 @@ def main() -> None:
     source = args.input or latest_jsonl(RAW / "collection")
     if source is None:
         parser.error("未找到输入 JSONL，请先运行 main.py collect")
-    if source.resolve() == args.output.resolve():
-        parser.error("输出文件不能覆盖输入文档")
     try:
+        check_export_path(args.output, source, args.kb)
         records = read_documents(source)
         if args.kb:
             kb = json.loads(args.kb.read_text(encoding="utf-8-sig"))
