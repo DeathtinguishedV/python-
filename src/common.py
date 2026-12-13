@@ -8,15 +8,17 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable
 
-ROOT = Path(os.environ.get("FIN_ENTITY_HOME") or Path(__file__).resolve().parents[1])
+BUNDLE_ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("FIN_ENTITY_HOME") or BUNDLE_ROOT)
 DATA = ROOT / "data"
 RAW = DATA / "raw"
 PROCESSED = DATA / "processed"
 KB_PATH = DATA / "reference_kb.json"
 BENCHMARK_PATH = ROOT / "benchmark" / "alignment_test_set_verified.json"
 COURSE_KB_PATH = DATA / "course_reference_kb.json"
-MENTION_BENCHMARK_PATH = ROOT / "benchmark" / "mention_eval.csv"
-DEMO_MENTIONS_PATH = ROOT / "demo" / "mentions.csv"
+# The desktop data directory excludes the built-in examples and review candidates.
+MENTION_BENCHMARK_PATH = BUNDLE_ROOT / "benchmark" / "mention_eval.csv"
+DEMO_MENTIONS_PATH = BUNDLE_ROOT / "demo" / "mentions.csv"
 
 
 def load_course_kb() -> dict[str, Any]:
@@ -74,7 +76,7 @@ def check_export_path(output: Path, *inputs: Path | None) -> None:
         "demo/mentions.csv", "demo/template.csv", "demo/template.json",
         "demo/announcements.json", "demo/agent.jsonl",
     )
-    for root in {ROOT.resolve(), Path(__file__).resolve().parents[1]}:
+    for root in {ROOT.resolve(), BUNDLE_ROOT}:
         if (any(destination == (root / name).resolve() for name in resources)
                 or (destination.exists() and destination.is_relative_to((root / 'data/raw').resolve()))):
             raise ValueError("导出文件不能覆盖参考库、原始数据、标注或示例，请另选文件名")

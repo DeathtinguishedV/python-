@@ -116,9 +116,9 @@ def compare_mentions(left: str, right: str, context: str, kb: dict) -> dict:
 def batch_file(source: Path, destination: Path, kb: dict) -> str:
     from src.mention_batch import align_records, read_records, render_records, write_atomic_text
     from src.presentation import STATUS
+    from src.common import check_export_path
 
-    if source.resolve() == destination.resolve():
-        raise ValueError('请为结果选择其他路径，避免覆盖输入文件。')
+    check_export_path(destination, source)
     with source.open(encoding='utf-8-sig', newline='') as stream:
         rows = align_records(read_records(stream.read(), source.suffix), kb)
     fmt = destination.suffix.lower()
@@ -192,7 +192,7 @@ def self_test(home: Path) -> dict:
 def start_gui(home: Path, smoke: bool = False) -> None:
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
-    from src.common import PROCESSED, RAW, latest_jsonl
+    from src.common import PROCESSED, RAW, check_export_path, latest_jsonl
     from src.entity_extractor import process, read_documents
     from src.knowledge import load_full_kb
     from src.mention_batch import render_records, write_atomic_text
@@ -430,6 +430,7 @@ def start_gui(home: Path, smoke: bool = False) -> None:
             path = filedialog.asksaveasfilename(title="导出逐条预测", defaultextension=".csv", initialfile="评测逐条结果.csv")
             if path:
                 try:
+                    check_export_path(Path(path))
                     text = render_records(rows, 'csv', spreadsheet_safe=True)
                     write_atomic_text(Path(path), text, encoding='utf-8-sig')
                     self.status.set(f"已导出：{path}")
