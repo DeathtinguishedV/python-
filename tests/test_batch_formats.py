@@ -84,6 +84,15 @@ class BatchFormatTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '列名'):
             render_records([collision], 'csv', spreadsheet_safe=True)
 
+    def test_large_decimals_and_escaped_ids_cannot_silently_change(self):
+        for token in ('9007199254740993.00', '1e-330'):
+            with self.assertRaisesRegex(ValueError, '精确'):
+                read_records('[' + json.dumps(RECORD)[:-1] + ', "amount":' + token + '}]', 'json')
+        rows = [dict(RECORD, mention_id=x) for x in ('=01', "'=01")]
+        with self.assertRaisesRegex(ValueError, '编号'):
+            render_records(rows, 'csv', spreadsheet_safe=True)
+        self.assertEqual(json.loads(render_records(rows, 'json')), rows)
+
     def test_direct_batch_calls_do_not_overwrite_reserved_fields(self):
         with self.assertRaisesRegex(ValueError, 'entity_id'):
             align_records([dict(RECORD, entity_id='org-old')], load_course_kb())
