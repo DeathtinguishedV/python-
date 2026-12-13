@@ -45,6 +45,22 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue({'entity_id', 'stock_code', 'credit_code'}.isdisjoint(rows[0]))
         self.assertEqual(resolve_row(rows[0], self.kb)['status'], 'NEEDS_REVIEW')
 
+    def test_relation_verb_separates_an_issuer_from_an_unknown_company(self):
+        for verb in ('投资', '收购', '签约'):
+            hits = extract_mentions(f'通富微电{verb}上海中微半导体股份有限公司。', self.kb)
+            self.assertEqual([hit['mention'] for hit in hits], ['通富微电'])
+        self.assertEqual(extract_mentions('通富微电投资有限公司', self.kb), [])
+
+    def test_clean_text_fallback_offsets_work_in_both_outputs(self):
+        source = {'clean_text': '  <b>通富微电</b> ', 'title': '明阳电气'}
+        doc, = process([source], self.kb)
+        rows = document_mentions([source], self.kb)
+        self.assertEqual([r['source_field'] for r in rows], ['clean_text', 'title'])
+        self.assertEqual(doc['clean_text'], '通富微电 明阳电气')
+        for record, hits in ((doc, doc['mentions']), (source, rows)):
+            for hit in hits:
+                self.assertEqual(record[hit['source_field']][hit['start']:hit['end']], hit['mention'])
+
     def test_dedup_preserves_sources_and_alignment_keeps_distinct_documents(self):
         raw = '<b>通富微电子股份有限公司</b>\u200b'
         records = [{'url': 'a', 'content': raw}, {'doc_id': 'b', 'content': raw}, {'url': 'trace', 'content': ''}]
@@ -86,7 +102,9 @@ class DocumentTests(unittest.TestCase):
             path = Path(directory) / 'docs.jsonl'
             output = Path(directory) / 'old.jsonl'
             output.write_text('old', encoding='utf-8')
-            for bad in (None, '', 'false', '{"content":42}', '{"url":"link", "content":""}'):
+            for bad in (None, '', 'false', '{"content":42}', '{"url":"link", "content":""}',
+                        '{"content":"通富微电","content":"三环集团"}', '{"content":"通富微电","x":NaN}',
+                        r'{"content":"\ud800"}', '{"content":"通富微电","nested":' + '[' * 1200 + ']' * 1200 + '}'):
                 with self.subTest(bad=bad):
                     if bad is not None:
                         path.write_text(bad, encoding='utf-8')
