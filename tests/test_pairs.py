@@ -47,6 +47,37 @@ class PairTests(unittest.TestCase):
             evaluate([self.example, dict(other, gold_same=False)], self.kb)
         self.assertEqual(metrics([True, True, False], [True, False, True])['f1'], 0.5)
 
+    def test_codes_and_context_keep_significant_punctuation_in_both_orders(self):
+        positive = dict(self.example, mention_b='002156.SZ')
+        missing_dot = dict(positive, sample_id='b', mention_b='002156SZ')
+        for rows in ([positive, missing_dot], [missing_dot, positive]):
+            report = evaluate(rows, self.kb)
+            self.assertEqual(report['unique_sample_count'], 2)
+            self.assertEqual(report['improved']['tp'], 1)
+            self.assertEqual(report['abstained_pair_count'], 1)
+        by_context = [dict(self.example, sample_id=code, context='证券代码为' + code)
+                      for code in ('300408.SZ', '300408SZ')]
+        self.assertEqual(evaluate(by_context, self.kb)['unique_sample_count'], 2)
+        fullwidth = dict(positive, sample_id='c', mention_b=' ００２１５６．ｓｚ ')
+        self.assertEqual(evaluate([positive, fullwidth], self.kb)['unique_sample_count'], 1)
+
+    def test_pending_duplicates_cannot_override_verified_label(self):
+        for status, gold in [('pending', None), ('pending', False), ('verified', None)]:
+            duplicate = dict(self.example, sample_id='b', annotation_status=status, gold_same=gold)
+            for rows in ([duplicate, self.example], [self.example, duplicate]):
+                report = evaluate(rows, self.kb)
+                self.assertEqual(report['duplicate_sample_ids'], ['b'])
+                self.assertEqual(report['improved']['tp'], 1)
+                self.assertEqual(report['pending_count'], 0)
+
+    def test_pair_snapshot_must_match_when_provided(self):
+        current = dict(self.example, snapshot_version=self.kb['snapshot_version'])
+        self.assertEqual(evaluate([current], self.kb)['labeled_count'], 1)
+        for status in ('verified', 'pending'):
+            stale = dict(current, sample_id='stale', snapshot_version='full-stale', annotation_status=status)
+            with self.assertRaisesRegex(ValueError, '版本'):
+                evaluate([current, stale], self.kb)
+
     def test_version_mismatch_rejected_even_if_pending(self):
         text = MENTION_BENCHMARK_PATH.read_text()
         wrong = '\n'.join(line + (',snapshot_version' if i == 0 else ',stale')

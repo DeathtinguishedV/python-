@@ -42,3 +42,30 @@ class BatchEntryTests(unittest.TestCase):
             before = src.read_bytes()
             self.assertNotEqual(self.run_file(src, src).returncode, 0)
             self.assertEqual(src.read_bytes(), before)
+
+    def test_rejects_writes_to_reference_data_and_annotations(self):
+        import shutil
+        with TemporaryDirectory() as d:
+            project = Path(d) / 'project'
+            project.mkdir()
+            shutil.copy2(ROOT / 'main.py', project)
+            shutil.copytree(ROOT / 'src', project / 'src')
+            for subdir in ('data', 'benchmark', 'demo'):
+                (project / subdir).mkdir()
+            kb = project / 'data/course_reference_kb.json'
+            shutil.copy2(ROOT / 'data/course_reference_kb.json', kb)
+            for command, source, output in (
+                ('evaluate-mentions', 'benchmark/mention_eval.csv', kb),
+                ('align-batch', 'demo/template.json', project / 'benchmark/mention_eval.csv'),
+                ('align-batch', 'demo/template.json', project / 'demo/template.json'),
+            ):
+                with self.subTest(output=output):
+                    if not output.exists():
+                        output.write_bytes(b'original')
+                    original = output.read_bytes()
+                    run = subprocess.run([sys.executable, str(project / 'main.py'), command,
+                                          '--input', str(ROOT / source), '--output', str(output)],
+                                         cwd=d, capture_output=True, text=True)
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertIn('覆盖', run.stderr)
+                    self.assertEqual(output.read_bytes(), original)

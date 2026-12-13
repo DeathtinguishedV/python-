@@ -40,6 +40,14 @@ def decode_records(data, fmt):
         raise ValueError("无法读取文件编码，请另存为 UTF-8 格式再上传。") from exc
 
 
+def show_table(rows):
+    # Streamlit's toolbar can export any displayed table independently of our full download.
+    from src.common import spreadsheet_safe_value
+
+    cells = [{key: spreadsheet_safe_value(value) for key, value in row.items()} for row in rows]
+    st.dataframe(cells, hide_index=True, width="stretch")
+
+
 def input_panel():
     with st.container(key="work", border=True):
         left, right = st.columns(2, gap="large")
@@ -67,8 +75,7 @@ def input_panel():
             rows = decode_records(data, fmt)
             st.subheader(f"预览 · 共 {len(rows)} 条记录")
             st.caption("显示前 5 条，文件中的其他列也会保留。")
-            st.dataframe([{label: r.get(k, "") for k, label in FIELDS.items() if k in r}
-                          for r in rows[:5]], hide_index=True, width="stretch")
+            show_table([{label: r[k] for k, label in FIELDS.items() if k in r} for r in rows[:5]])
             if st.button("开始对齐", type="primary"):
                 return uploaded.name, fmt, data
     return None
@@ -119,7 +126,7 @@ def results(label, fmt, rows, kb):
             shown = [r for r in rows if view == "全部" or STATUS[r["status"]] == view]
             table = result_view(shown)
         if table:
-            st.dataframe(table, hide_index=True, width="stretch")
+            show_table(table)
         else:
             st.info("当前没有这类记录。请切换到其他分类。")
         output = render_records(rows, fmt, spreadsheet_safe=True)
