@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import json
 import re
 import shutil
@@ -12,13 +13,18 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from src.common import DATA, KB_PATH, RAW, latest_jsonl, write_json
+from src.common import KB_PATH, RAW, latest_jsonl, unique
+from src.mention_batch import write_atomic_text
 
 
 def _workbook_entities(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     import openpyxl
 
-    book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    with closing(openpyxl.load_workbook(path, read_only=True, data_only=True)) as book:
+        return _parse_sheets(book)
+
+
+def _parse_sheets(book: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     entities: dict[str, dict[str, Any]] = {}
     relations: list[dict[str, Any]] = []
     for row in book["建议目标"].iter_rows(values_only=True):
@@ -27,6 +33,8 @@ def _workbook_entities(path: Path) -> tuple[list[dict[str, Any]], list[dict[str,
             continue
         if len(vals) >= 6 and re.fullmatch(r"\d{6}\.(?:SZ|SH|BJ)", vals[1]):
             code = vals[1]
+            if code in entities and entities[code]["standard_name"] != vals[2]:
+                raise ValueError(f"工作簿中 {code} 的企业名称冲突")
             entities[code] = {
                 "entity_id": None,  # 名单未提供统一社会信用代码，待权威来源补录
                 "standard_name": vals[2],
@@ -73,6 +81,8 @@ def _workbook_entities(path: Path) -> tuple[list[dict[str, Any]], list[dict[str,
         for code, name in ((target_code, vals[4]), (distractor_code, vals[6])):
             if not re.fullmatch(r"\d{6}\.(?:SZ|SH|BJ)", code):
                 continue
+            if code in entities and entities[code]["standard_name"] != name:
+                raise ValueError(f"工作簿中 {code} 的企业名称冲突")
             entities.setdefault(code, {
                 "entity_id": None, "standard_name": name, "security_code": code,
                 "aliases": [], "historical_names": [], "industry": vals[1],
@@ -81,39 +91,66 @@ def _workbook_entities(path: Path) -> tuple[list[dict[str, Any]], list[dict[str,
                 "source": "用户提供的精选配对表",
                 "source_status": "待权威核验",
             })
+        if vals[2]:
+            entities[target_code]["aliases"].append(vals[2])
     return list(entities.values()), relations
 
 
 def build_reference_kb(workbook: Path, raw_records: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    entities, relations = _workbook_entities(workbook)
-    by_code = {e["security_code"]: e for e in entities}
-    if raw_records:
-        for row in raw_records:
-            code = str(row.get("entity_code") or "").split(".")[0]
-            entity = next((e for e in entities if e["security_code"].startswith(code + ".")), None)
-            if not entity:
-                continue
-            entity["aliases"] = list(dict.fromkeys(entity["aliases"] + [row.get("entity_name", "")]))
-            title = row.get("title", "")
-            content = row.get("content", "")
-            for label, field in (("registered_region", "registered_region"),):
-                if entity[field] is None and label in row:
-                    entity[field] = row[label]
-    # 简称来自名单，披露标题中的 HTML 标记已由采集器留下原始证据，此处仅清理标签。
-    for entity in entities:
-        entity["aliases"] = list(dict.fromkeys(
-            re.sub(r"<[^>]+>", "", alias).strip()
-            for alias in entity["aliases"] if alias and alias.strip()
-        ))
-    kb = {
-        "schema_version": "1.0",
-        "primary_key": "entity_id",
-        "primary_key_note": "统一社会信用代码；原始名单未提供该字段，当前留空，不以证券代码冒充。",
-        "entities": entities,
-        "relations": relations,
-        "sources": ["用户提供的企业名单工作簿", "项目采集的公开公告及新闻检索记录"],
-    }
-    write_json(KB_PATH, kb)
+    rows, pairs = _workbook_entities(workbook)
+    if not rows:
+        raise ValueError("工作簿没有可用的企业记录")
+    if KB_PATH.exists():
+        kb = json.loads(KB_PATH.read_text(encoding="utf-8-sig"))
+    else:
+        kb = {
+            "schema_version": "1.0",
+            "primary_key": "entity_id",
+            "primary_key_note": "统一社会信用代码。名单未提供的标识留空，待补录核验。",
+            "entities": [], "relations": [],
+            "sources": ["用户提供的企业名单工作簿", "项目采集的公开公告及新闻检索记录"],
+        }
+
+    # Start with the curated records, including non-listed entities and manual additions.
+    by_code = {}
+    for row in kb["entities"]:
+        if code := row.get("security_code"):
+            if code in by_code:
+                raise ValueError(f"参考库中 {code} 重复")
+            by_code[code] = row
+    for row in rows:
+        code = row["security_code"]
+        if code not in by_code:
+            kb["entities"].append(row)
+            by_code[code] = row
+        current = by_code[code]
+        if current.get("standard_name") != row.get("standard_name"):
+            raise ValueError(f"{code} 名称与现有主体冲突，请核验后再重建")
+        current["aliases"] = unique([*current.get("aliases", []), *row["aliases"]])
+
+    for record in raw_records or []:
+        code = str(record.get("entity_code") or "").upper()
+        matches = [e for key, e in by_code.items() if code in (key, key.split(".")[0])]
+        if len(matches) != 1:
+            continue
+        entity = matches[0]
+        alias = re.sub(r"<[^>]+>", "", record.get("entity_name") or "").strip()
+        if alias and alias not in entity["aliases"]:
+            entity["aliases"].append(alias)
+        if not entity.get("registered_region") and record.get("registered_region"):
+            entity["registered_region"] = record["registered_region"]
+
+    relationships = {pair["pair_id"]: pair for pair in kb.get("relations", [])}
+    for pair in pairs:
+        relationships.setdefault(pair["pair_id"], pair)
+    kb["relations"] = list(relationships.values())
+    if kb.get("schema_version") == "2.0" or "entity_id_verification" in kb:
+        # Validate before replacing a curated file, keeping its existing storage format.
+        from src.knowledge import upgrade_kb
+        validated = upgrade_kb(kb)
+        if kb.get("schema_version") == "2.0":
+            kb = validated
+    write_atomic_text(KB_PATH, json.dumps(kb, ensure_ascii=False, indent=2))
     return kb
 
 

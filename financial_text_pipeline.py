@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from contextlib import closing
 import html
 import json
 import re
@@ -16,9 +17,6 @@ from typing import Any
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
-
-import openpyxl
-
 
 UA = "FinancialTextResearchBot/1.0 (public company disclosure research)"
 CNINFO_QUERY = "https://www.cninfo.com.cn/new/hisAnnouncement/query"
@@ -55,7 +53,13 @@ def http_json(url: str, data: dict[str, Any] | None = None) -> Any:
 
 
 def read_workbook(path: Path) -> tuple[list[dict[str, str]], list[dict[str, str]], list[dict[str, str]]]:
-    book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    import openpyxl
+
+    with closing(openpyxl.load_workbook(path, read_only=True, data_only=True)) as book:
+        return _read_sheets(book)
+
+
+def _read_sheets(book: Any) -> tuple[list[dict[str, str]], list[dict[str, str]], list[dict[str, str]]]:
     targets: list[dict[str, str]] = []
     pairs: list[dict[str, str]] = []
     traces: list[dict[str, str]] = []
@@ -95,6 +99,8 @@ def cninfo_org_map() -> dict[str, str]:
 
 
 def fetch_cninfo(code: str, org_id: str, name: str, start_date: str, end_date: str, limit: int) -> list[dict[str, Any]]:
+    if limit <= 0:
+        return []
     market = "sse" if code.startswith(("6", "9")) else "szse"
     plate = "sh" if market == "sse" else "sz"
     records: list[dict[str, Any]] = []
@@ -119,7 +125,7 @@ def fetch_cninfo(code: str, org_id: str, name: str, start_date: str, end_date: s
                 "entity_code": code, "entity_name": item.get("secName", name),
                 "content": pdf_text, "content_status": content_status,
             })
-            if len(records) >= limit or not data.get("hasMore"):
+            if len(records) >= limit:
                 return records
         if not data.get("hasMore"):
             break
@@ -194,7 +200,11 @@ def content_quality(record: dict[str, Any]) -> tuple[bool, str]:
 def extract_features(record: dict[str, Any], aliases: list[str], codes: list[str]) -> dict[str, Any]:
     text = record.get("clean_text", "")
     mentions = sorted({alias for alias in aliases if alias and alias in text}, key=lambda x: (-len(x), x))
-    ticker_mentions = sorted({code for code in codes if code and code in text})
+    ticker_mentions = sorted({
+        code for code in codes if code and re.search(
+            rf"(?:证券代码|股票代码)\s*(?:为|是)?\s*[:：]?\s*{re.escape(code)}(?![A-Za-z0-9_.])"
+            rf"|(?<![A-Za-z0-9_.]){re.escape(code)}\.(?:SH|SZ|BJ)(?![A-Za-z0-9_])", text, re.IGNORECASE)
+    })
     contexts: list[dict[str, str]] = []
     for alias in mentions:
         for match in list(re.finditer(re.escape(alias), text))[:8]:
@@ -224,26 +234,36 @@ def write_outputs(records: list[dict[str, Any]], out_dir: Path) -> None:
     print(f"JSONL: {jsonl_path.resolve()}\nCSV: {csv_path.resolve()}\n记录数: {len(records)}")
 
 
+def collection_targets(
+    targets: list[dict[str, str]], pairs: list[dict[str, str]],
+) -> dict[str, dict[str, str]]:
+    """包含精选配对两侧所有可按证券代码采集的主体。"""
+    entities = {}
+    for row in targets:
+        code = row["证券代码"].split(".")[0]
+        entities[code] = {"name": row["企业全称"], "code": code, "short": row["目标简称"]}
+    for row in pairs:
+        for side in ("目标", "干扰方"):
+            code = row.get(f"{side}代码", "").split(".")[0]
+            name = row.get(f"{side}全称", "")
+            if re.fullmatch(r"\d{6}", code) and name:
+                entities.setdefault(code, {"name": name, "code": code, "short": row.get(f"{side}简称") or name})
+    return entities
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="从名单工作簿采集金融文本并抽取待对齐实体上下文。")
     parser.add_argument("--input", type=Path, required=True, help="企业实体对齐名单筛选.xlsx")
     parser.add_argument("--output-dir", type=Path, default=Path("financial_text_data"))
     parser.add_argument("--days", type=int, default=365)
     parser.add_argument("--per-entity", type=int, default=30)
-    parser.add_argument("--targets-only", action="store_true", help="只采集建议目标；默认包含精选配对干扰实体")
+    parser.add_argument("--targets-only", action="store_true", help="只采集建议目标，默认包含精选配对双方的上市主体")
     parser.add_argument("--offline", action="store_true", help="仅清洗工作簿来源追溯记录，不联网采集")
     args = parser.parse_args()
     start_date = (datetime.now() - timedelta(days=args.days)).strftime("%Y-%m-%d")
     end_date = datetime.now().strftime("%Y-%m-%d")
     targets, pairs, traces = read_workbook(args.input)
-    entities: dict[str, dict[str, str]] = {}
-    for row in targets:
-        entities[row["证券代码"].split(".")[0]] = {"name": row["企业全称"], "code": row["证券代码"].split(".")[0], "short": row["目标简称"]}
-    if not args.targets_only:
-        for row in pairs:
-            code = row.get("干扰方代码", "").split(".")[0]
-            if code and code != "—":
-                entities.setdefault(code, {"name": row.get("干扰方全称", ""), "code": code, "short": row.get("干扰方全称", "")})
+    entities = collection_targets(targets, [] if args.targets_only else pairs)
 
     records: list[dict[str, Any]] = []
     for row in traces:
