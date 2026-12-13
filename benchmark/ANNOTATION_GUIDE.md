@@ -31,3 +31,9 @@
 - 若现有证据不足，保持 `gold_same: null`，并在 `annotation_note` 记录原因；不纳入 Precision/Recall/F1。
 
 完成标注后，将 `annotation_status` 改为 `verified`，记录 `annotator`，并在 `annotation_note` 留下证据出处或复核说明。评测脚本仅对状态为 `verified` 且 `gold_same` 是 JSON 布尔值的记录计分。建议金融领域标注人依据公告/登记信息复核公司名称、曾用名、代码和关系方向。
+
+## 扩库和独立正例候选
+
+- `full_out_of_kb_candidates.csv` 的十条记录供 51 家快照使用。核验前保留 pending，可用 `python main.py evaluate-mentions --snapshot full --input benchmark/full_out_of_kb_candidates.csv --output full-check.json` 检查版本及进度。其余场景也需要针对完整库另行核验。
+- `positive_pair_candidates.json` 是六组跨文档的同一法人候选。每侧保留独立的文档位置，`gold_same` 暂为空。核对法人延续性和文档时点后，在新文件中整理核验结论，使用 `python main.py evaluate --benchmark 文件名 --output pairs.json` 评测。
+- 两组数据均可通过归档文件、来源行号与字符区间复查。来源摘录不是人工标签。不要把演示所用记录直接放进独立测试集。
