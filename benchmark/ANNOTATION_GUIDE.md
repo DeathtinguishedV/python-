@@ -15,7 +15,12 @@
 
 每类至少 10 条通过复核后，用 `python main.py evaluate-mentions --output mention-evaluation.json` 生成正式报告。报告中的覆盖率是自动链接数占全部样本的比例，链接精确率是正确链接数占自动链接数的比例。
 
-## 旧版成对样本
+双人独立核验、合并共识及扩库检查见[盲审操作说明](REVIEW_WORKFLOW.md)。使用新生成的共识表时，给评测命令增加 `--input reviews/consensus.csv`。请勿直接把候选表里的预填结果标为 verified。
+
+## 成对样本
+
+`evaluate` 默认读取交付版的 `alignment_test_set_verified.json`，保留原始 116 条记录的全部字段。按无序名称对和上下文去重后有 87 条。当前 85 条可计分记录全部是负例，两条独立输入仍然没有标签。报告单列两侧都成功解析的比例与待复核数。误合并率只反映不同法人被错误合并的情况，不能推断同一法人归一化能力。
+
 
 `alignment_test_set.json` 当前有 116 条候选样本，覆盖工作簿中 29 个配对案例和四种名称/上下文输入形式。它们是由名单自动展开的待审条目，不是已经人工核验的 benchmark；`gold_same` 为空是有意设置。
 
@@ -25,4 +30,4 @@
 - `gold_same: false`：指向不同法人。同行公司、近名公司、母公司与子公司、供应商与客户都不能仅凭业务关联合并。
 - 若现有证据不足，保持 `gold_same: null`，并在 `annotation_note` 记录原因；不纳入 Precision/Recall/F1。
 
-完成标注后，将 `annotation_status` 改为 `verified`，记录 `annotator`，并在 `annotation_note` 留下证据出处或复核说明。评测脚本只对 `gold_same` 非空的记录计分。建议金融领域标注人依据公告/登记信息复核公司名称、曾用名、代码和关系方向。
+完成标注后，将 `annotation_status` 改为 `verified`，记录 `annotator`，并在 `annotation_note` 留下证据出处或复核说明。评测脚本仅对状态为 `verified` 且 `gold_same` 是 JSON 布尔值的记录计分。建议金融领域标注人依据公告/登记信息复核公司名称、曾用名、代码和关系方向。
