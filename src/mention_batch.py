@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from decimal import Decimal, InvalidOperation
 import io
 import json
 import math
@@ -108,6 +109,11 @@ def _json_value(value: Any, index: int) -> Any:
         return [_json_value(item, index) for item in value]
     if isinstance(value, str):
         value.encode('utf-8')
+    if isinstance(value, Decimal):
+        number = float(value)
+        if not math.isfinite(number) or value != Decimal(str(number)):
+            raise ValueError(f'第 {index} 条记录含有无法精确保存的数字，请用双引号作为文本保存')
+        return number
     if isinstance(value, float) and not math.isfinite(value):
         raise ValueError(f'第 {index} 条记录含有无效数字，请使用有限数值')
     return value
@@ -118,12 +124,14 @@ def read_records(text: str, fmt: str) -> list[dict[str, Any]]:
     if _format(fmt) == 'csv':
         return read_mentions_csv(text)[1]
     try:
-        data = json.loads(text.removeprefix('\ufeff'), object_pairs_hook=tuple)
+        data = json.loads(text.removeprefix('\ufeff'), object_pairs_hook=tuple, parse_float=Decimal)
         if not isinstance(data, list):
             raise ValueError('JSON 最外层应为数组，请使用方括号包住所有记录')
         rows = [_json_value(item, index) for index, item in enumerate(data, 1)]
     except json.JSONDecodeError as exc:
         raise ValueError(f'第 {exc.lineno} 行第 {exc.colno} 列 JSON 格式错误，请检查引号、逗号和括号') from exc
+    except InvalidOperation as exc:
+        raise ValueError('JSON 数字无法精确读取，请改用字符串') from exc
     except UnicodeEncodeError as exc:
         raise ValueError('JSON 包含不完整的 Unicode 字符，请检查输入文件') from exc
     except RecursionError as exc:
@@ -172,6 +180,10 @@ def render_csv(columns: list[str], rows: list[dict[str, str]], *, spreadsheet_sa
     ]
     if len(set(fieldnames)) != len(fieldnames):
         raise ValueError('导出 CSV 时列名重复，请重命名相似列后重试')
+    if spreadsheet_safe and 'mention_id' in columns:
+        ids = [spreadsheet_safe_value(row['mention_id']).strip() for row in rows]
+        if len(set(ids)) != len(ids):
+            raise ValueError('表格转义后记录编号会重复，请调整 mention_id 或使用 JSON')
     writer = csv.writer(output)
     writer.writerow(fieldnames)
     for row in rows:
