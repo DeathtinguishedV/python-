@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
 
 
 def main() -> None:
-    from src.common import MENTION_BENCHMARK_PATH, load_course_kb
+    from src.common import MENTION_BENCHMARK_PATH, check_export_path, load_course_kb
 
     parser = argparse.ArgumentParser(description="中文金融实体对齐与消歧系统")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -62,8 +62,7 @@ def main() -> None:
         if rest:
             parser.error("无法识别的参数 " + " ".join(rest))
         try:
-            if args.input.resolve() == args.output.resolve():
-                parser.error("请为结果选择其他路径，避免覆盖输入文件")
+            check_export_path(args.output, args.input)
             kb = load_course_kb()
             with args.input.open(encoding="utf-8-sig", newline="") as stream:
                 text = stream.read()
