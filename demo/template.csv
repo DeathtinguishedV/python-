@@ -1,0 +1,4 @@
+mention_id,source_doc,mention,context,stock_code,credit_code,region
+M001,公告甲,通富微电,公司发布股份回购公告,002156,,
+M002,公告乙,三环集团,公司召开股东大会,,,
+M003,公告丙,三环集团,公司注册地址位于武汉市,,,武汉市

@@ -1,0 +1,29 @@
+[
+  {
+    "mention_id": "M001",
+    "source_doc": "公告甲",
+    "mention": "通富微电",
+    "context": "公司发布股份回购公告",
+    "stock_code": "002156",
+    "credit_code": "",
+    "region": ""
+  },
+  {
+    "mention_id": "M002",
+    "source_doc": "公告乙",
+    "mention": "三环集团",
+    "context": "公司召开股东大会",
+    "stock_code": "",
+    "credit_code": "",
+    "region": ""
+  },
+  {
+    "mention_id": "M003",
+    "source_doc": "公告丙",
+    "mention": "三环集团",
+    "context": "公司注册地址位于武汉市",
+    "stock_code": "",
+    "credit_code": "",
+    "region": "武汉市"
+  }
+]

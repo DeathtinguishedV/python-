@@ -1,0 +1,8 @@
+mention_id,source_doc,mention,context,stock_code,credit_code,region,fixture_note
+D01,https://static.cninfo.com.cn/finalpage/2026-12-05/1225707608.PDF,通富微电,证券代码:002156 证券简称:通富微电,002156,,,保留公告页首的代码和简称
+D02,https://static.cninfo.com.cn/finalpage/2026-12-04/1225705950.PDF,通富微电子股份有限公司,关于股份回购进展情况的公告,,,,另一份公告的全称和标题
+D03,https://static.cninfo.com.cn/finalpage/2026-11-27/1225692009.PDF#page=1,三环集团,证券代码：300408；住所位于潮州市。,,,,根据工商变更公告整理代码和住所
+D04,https://static.sse.com.cn/disclosure/bond/announcement/company/c/new/2026-02-13/240547_20260213_YCGP.pdf#page=2,三环集团,注册地址为武汉市武汉东湖新技术开发区。,,,,根据交易标的情况整理住所
+D05,fixture:demo-D03-without-evidence,三环集团,,,,,从 D03 清除区分证据
+D06,https://static.cninfo.com.cn/finalpage/2026-11-28/1225692131.PDF,北方华创科技集团股份有限公司,关于召开2026年第二次临时股东会的通知,,,,公告披露主体未收录在课程快照
+D07,fixture:demo-D03-D04-conflict,三环集团,,300408.SZ,914200001775644500,,将 D03 和 D04 分属两主体的标识组合成冲突输入
