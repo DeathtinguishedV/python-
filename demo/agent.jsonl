@@ -1,0 +1,4 @@
+{"name":"resolve_entity","arguments":{"mention":"三环集团","source_doc":"公告一"}}
+{"name":"resolve_entity","arguments":{"mention":"三环集团","source_doc":"公告一","context":"公司注册地址位于武汉市。"}}
+{"name":"resolve_entity","arguments":{"mention":"三环集团有限公司","source_doc":"公告二"}}
+{"name":"lookup_entity","arguments":{"identifier":"org-0003"}}
