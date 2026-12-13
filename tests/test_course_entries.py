@@ -15,6 +15,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CourseEntryTests(unittest.TestCase):
+    def test_desktop_home_keeps_bundled_web_examples_and_course_benchmark(self):
+        import os
+        import runpy
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {'FIN_ENTITY_HOME': folder}):
+            paths = runpy.run_path(str(ROOT / 'src/common.py'))
+            self.assertEqual(paths['KB_PATH'], Path(folder) / 'data/reference_kb.json')
+            self.assertEqual(paths['BENCHMARK_PATH'], Path(folder) / 'benchmark/alignment_test_set_verified.json')
+            self.assertEqual(paths['MENTION_BENCHMARK_PATH'], ROOT / 'benchmark/mention_eval.csv')
+            self.assertEqual(paths['DEMO_MENTIONS_PATH'], ROOT / 'demo/mentions.csv')
+
     def run_cli(self, *args, cwd):
         return subprocess.run(
             [sys.executable, '-B', str(ROOT / 'main.py'), *map(str, args)],
