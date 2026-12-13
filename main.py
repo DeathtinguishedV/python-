@@ -26,9 +26,12 @@ def main() -> None:
     align_cmd.add_argument("--mention", required=True)
     align_cmd.add_argument("--context", default="")
     batch = sub.add_parser("align-batch", help="按文件扩展名读取并导出 CSV 或 JSON")
-    batch.add_argument("--input", type=Path, required=True)
-    batch.add_argument("--output", type=Path, required=True)
-    batch.add_argument("--spreadsheet-safe", action="store_true", help="转义以 = + - @ 开头的单元格")
+    documents = sub.add_parser("align-documents", help="从 JSONL 文档提取企业提及并对齐到文件")
+    for command, default in ((batch, "course"), (documents, "full")):
+        command.add_argument("--input", type=Path, required=True)
+        command.add_argument("--output", type=Path, required=True)
+        command.add_argument("--snapshot", choices=("course", "full"), default=default)
+        command.add_argument("--spreadsheet-safe", action="store_true", help="转义可能成为公式的单元格")
     sub.add_parser("evaluate", help="评测旧版成对样本")
     mention_eval = sub.add_parser("evaluate-mentions", help="评测逐条提及的名称和证据方案")
     mention_eval.add_argument("--input", type=Path, default=MENTION_BENCHMARK_PATH)
@@ -63,11 +66,18 @@ def main() -> None:
             parser.error("无法识别的参数 " + " ".join(rest))
         try:
             check_export_path(args.output, args.input)
-            kb = load_course_kb()
-            with args.input.open(encoding="utf-8-sig", newline="") as stream:
-                text = stream.read()
-            if args.command == "align-batch":
-                rows = align_records(read_records(text, args.input.suffix), kb)
+            from src.knowledge import load_full_kb
+            kb = load_full_kb() if getattr(args, "snapshot", None) == "full" else load_course_kb()
+            if args.command == "align-documents":
+                from src.entity_extractor import document_mentions, read_documents
+                records = document_mentions(read_documents(args.input), kb)
+            else:
+                with args.input.open(encoding="utf-8-sig", newline="") as stream:
+                    text = stream.read()
+                if args.command == "align-batch":
+                    records = read_records(text, args.input.suffix)
+            if args.command in ("align-documents", "align-batch"):
+                rows = align_records(records, kb)
                 fmt = args.output.suffix.lower()
                 result = render_records(rows, fmt, spreadsheet_safe=args.spreadsheet_safe)
                 write_atomic_text(args.output, result, encoding="utf-8-sig" if fmt == ".csv" else "utf-8")

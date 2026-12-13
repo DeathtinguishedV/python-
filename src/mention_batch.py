@@ -113,6 +113,11 @@ def _json_value(value: Any, index: int) -> Any:
     return value
 
 
+def read_json_line(text: str, index: int) -> Any:
+    """Reject duplicate keys and invalid strings even in nested JSONL objects."""
+    return _json_value(json.loads(text, object_pairs_hook=tuple), index)
+
+
 def read_records(text: str, fmt: str) -> list[dict[str, Any]]:
     """Read and validate the entire input before resolving any mentions."""
     if _format(fmt) == 'csv':
