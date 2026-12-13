@@ -1,98 +1,240 @@
-"""跨文档企业实体对齐的 Streamlit 演示。"""
+"""Guided, session-local interface to the offline enterprise resolver."""
 from __future__ import annotations
 
 from collections import Counter
+from pathlib import Path
 
 import streamlit as st
 
 from src.common import DEMO_MENTIONS_PATH, MENTION_BENCHMARK_PATH, load_course_kb
-from src.mention_batch import align_csv, render_csv
+from src.mention_batch import align_records, read_records, render_records
 from src.mention_evaluation import evaluate_mentions
+from src.presentation import FIELDS, SIGNALS, STATUS, group_view, reason, result_view
 from src.resolver import resolve_mention
 
+DEMO = DEMO_MENTIONS_PATH.parent
 
-STATUS_LABELS = {"ALIGNED": "已对齐", "NEEDS_REVIEW": "待复核", "UNMATCHED": "未匹配"}
+
+def reset():
+    generation = st.session_state.get("generation", 0)
+    st.session_state.clear()
+    st.session_state.generation = generation + 1
 
 
-def show_batch(kb):
-    source = st.radio("输入数据", ["上传 CSV", "内置示例"], horizontal=True)
+def guide():
+    with st.expander("使用说明 · 怎样准备自己的数据？"):
+        st.write("每行填写一处企业名称。同一家公司出现在两篇文档中，请写两行，使用不同编号。")
+        st.table([{"字段": name, "含义": label, "填写要求": "必填" if i < 3 else "选填"}
+                  for i, (name, label) in enumerate(FIELDS.items())])
+        st.write("用 UTF-8 保存。JSON 使用对象数组。编号、代码和名称都按文本填写，"
+                 "例如证券代码 `002156`。交易对方的代码只放在原文上下文里。")
+        st.write("建议先下载模板，将“三环集团”的地区从武汉改为潮州，再比较结果。"
+                 "地区与上下文相互矛盾时，系统会提示复核。")
+        st.caption("上传内容仅用于当前会话。需要修正时请修改原文件再上传，勿上传敏感数据。")
+
+
+def decode_records(data, fmt):
     try:
-        if source == "内置示例":
-            with DEMO_MENTIONS_PATH.open(encoding="utf-8-sig", newline="") as stream:
-                text = stream.read()
+        return read_records(data.decode("utf-8-sig"), fmt)
+    except UnicodeDecodeError as exc:
+        raise ValueError("无法读取文件编码，请另存为 UTF-8 格式再上传。") from exc
+
+
+def show_table(rows):
+    # Streamlit's toolbar can export any displayed table independently of our full download.
+    from src.common import spreadsheet_safe_value
+
+    cells = [{key: spreadsheet_safe_value(value) for key, value in row.items()} for row in rows]
+    st.dataframe(cells, hide_index=True, width="stretch")
+
+
+def input_panel():
+    with st.container(key="work", border=True):
+        left, right = st.columns(2, gap="large")
+        with left:
+            st.subheader("第一次使用")
+            st.caption("7 条记录，体验同企归一、同名消歧和证据冲突。")
+            demo = st.button("立即体验示例", type="primary", width="stretch")
+            real = st.button("查看两份真实公告的对齐结果", width="stretch")
+        with right:
+            st.subheader("上传自己的文件")
+            uploaded = st.file_uploader("选择 CSV 或 JSON 文件", type=["csv", "json"],
+                                        label_visibility="collapsed", key=f"input_{st.session_state.get('generation', 0)}")
+            with st.container(horizontal=True):
+                for fmt in ("csv", "json"):
+                    template = (DEMO / f"template.{fmt}").read_text(encoding="utf-8")
+                    st.download_button(f"下载 {fmt.upper()} 模板", template.encode("utf-8-sig" if fmt == "csv" else "utf-8"),
+                                       file_name=f"template.{fmt}", on_click="ignore")
+        guide()
+        if demo or real:
+            file = DEMO / "announcements.json" if real else DEMO_MENTIONS_PATH
+            return ("公告原文示例" if real else "内置示例", file.suffix[1:], file.read_bytes())
+        if uploaded is not None:
+            fmt = Path(uploaded.name).suffix[1:].lower()
+            data = uploaded.getvalue()
+            rows = decode_records(data, fmt)
+            st.subheader(f"预览 · 共 {len(rows)} 条记录")
+            st.caption("显示前 5 条，文件中的其他列也会保留。")
+            show_table([{label: r[k] for k, label in FIELDS.items() if k in r} for r in rows[:5]])
+            if st.button("开始对齐", type="primary"):
+                return uploaded.name, fmt, data
+    return None
+
+
+def details(row, kb):
+    st.text(f"{row['mention']}  →  {row['canonical_name'] or STATUS[row['status']]}")
+    st.info(reason(row))
+    if "source_doc" in row:
+        st.text(f"来源文档  {row['source_doc']}")
+    if "source_field" in row and "start" in row and "end" in row:
+        st.text(f"原文位置  {row['source_field']} 的字符区间 [{row['start']}, {row['end']})")
+    if row.get("context"):
+        st.text(row["context"])
+    by_id = {e["entity_id"]: e for e in kb["entities"]}
+    for candidate in row["candidates"]:
+        key = candidate["entity_id"]
+        hits = dict.fromkeys(
+            f"{SIGNALS[e['kind']]}“{e['value']}”" for e in row["evidence"]
+            if e["entity_id"] == key and e["kind"] in SIGNALS
+        )
+        st.text(f"{key}  {candidate['canonical_name']}\n" + ("、".join(hits) or "名称相近"))
+        sources = by_id[key].get("sources", [])
+        if sources:
+            st.link_button("查看参考资料 · " + sources[0]["title"], sources[0]["url"])
+    with st.expander("查看原始字段与完整证据"):
+        st.json(row)
+
+
+def results(label, fmt, rows, kb):
+    with st.container(key="results", border=True):
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.subheader(f"对齐完成 · {len(rows)} 条记录")
+            st.button("重新开始", on_click=reset)
+        st.text(label)
+        counts = Counter(row["status"] for row in rows)
+        st.html('<div class="counts">' + "".join(
+            f"<div><b>{counts[key]}</b>{value}</div>" for key, value in STATUS.items()
+        ) + "</div>")
+        st.caption("待复核表示证据不足或冲突。未匹配表示当前参考库中没有合适的候选。")
+        view = st.pills("查看结果", ["全部", *STATUS.values(), "按法人分组"], default="全部",
+                        required=True, label_visibility="collapsed", key="view")
+        if view == "按法人分组":
+            st.caption("只汇总已对齐的记录。每家法人占一行，下载仍保留所有原始记录。")
+            shown = [r for r in rows if r["status"] == "ALIGNED"]
+            table = group_view(shown)
         else:
-            uploaded = st.file_uploader("选择企业提及 CSV", type=["csv"])
-            if uploaded is None:
-                return
-            text = uploaded.getvalue().decode("utf-8-sig")
-        columns, rows = align_csv(text, kb)
-    except (OSError, ValueError) as exc:
-        st.error(f"无法处理 CSV。{exc}")
-        return
-
-    counts = Counter(row["status"] for row in rows)
-    for column, (status, label) in zip(st.columns(3), STATUS_LABELS.items()):
-        column.metric(label, counts[status])
-    st.dataframe(rows)
-    st.download_button("下载对齐结果", render_csv(columns, rows, spreadsheet_safe=True).encode("utf-8-sig"),
-                       file_name="aligned.csv", mime="text/csv")
-
-
-def show_single(kb):
-    with st.form("single-mention"):
-        mention = st.text_input("企业名称或简称", value="通富微电")
-        context = st.text_area("原文上下文", value="通富微电子股份有限公司从事半导体封装测试。")
-        submitted = st.form_submit_button("对齐单条提及")
-    if submitted and mention.strip():
-        baseline, evidence = st.columns(2)
-        baseline.markdown("**名称基线**")
-        baseline.json(resolve_mention(mention, context, kb, use_evidence=False))
-        evidence.markdown("**证据方案**")
-        evidence.json(resolve_mention(mention, context, kb))
+            shown = [r for r in rows if view == "全部" or STATUS[r["status"]] == view]
+            table = result_view(shown)
+        if table:
+            show_table(table)
+        else:
+            st.info("当前没有这类记录。请切换到其他分类。")
+        output = render_records(rows, fmt, spreadsheet_safe=True)
+        st.download_button(f"下载完整结果 · {fmt.upper()}（{len(rows)} 条）",
+                           output.encode("utf-8-sig" if fmt == "csv" else "utf-8"),
+                           file_name=f"aligned.{fmt}", mime="text/csv" if fmt == "csv" else "application/json",
+                           type="primary", on_click="ignore")
+        if fmt == "csv":
+            st.caption("CSV 下载会转义可能被表格软件当作公式的内容。")
+        if shown:
+            st.divider()
+            idx = st.selectbox("查看一条记录的判断依据", range(len(shown)),
+                               format_func=lambda i: f"{shown[i]['mention_id']} · {shown[i]['mention']}",
+                               key=f"detail_{view}")
+            details(shown[idx], kb)
 
 
-def show_evaluation(kb):
+def batch_page(kb):
+    if "batch" not in st.session_state:
+        st.html("""
+        <div class="intro">
+          <div><div class="title">同一个简称，哪一家企业？</div>
+          <p>结合名称、地区和代码，为每条记录找到对应的法人。</p></div>
+          <div class="fork"><b>三环集团</b><span></span><div><em>潮州</em>潮州三环（集团）股份有限公司</div>
+          <span></span><div><em>武汉</em>三环集团有限公司</div></div>
+        </div>""")
+    steps = ("选择数据", "开始对齐", "查看与下载")
+    active = 3 if "batch" in st.session_state else (2 if st.session_state.get(
+        f"input_{st.session_state.get('generation', 0)}") else 1)
+    st.html('<div class="steps">' + "".join(
+        f"<div><small>0{i}</small>{'<strong>' if i == active else ''}{name}{'</strong>' if i == active else ''}</div>"
+        for i, name in enumerate(steps, 1)) + "</div>")
     try:
-        with MENTION_BENCHMARK_PATH.open(encoding="utf-8-sig", newline="") as stream:
-            report = evaluate_mentions(stream.read(), kb)
+        if "batch" not in st.session_state:
+            source = input_panel()
+            if source:
+                label, fmt, data = source
+                with st.spinner("正在核对名称与证据…"):
+                    rows = align_records(decode_records(data, fmt), kb)
+                    render_records(rows, fmt, spreadsheet_safe=True)
+                    st.session_state.batch = (label, fmt, rows)
+                st.rerun()
+        else:
+            results(*st.session_state.batch, kb)
     except (OSError, ValueError) as exc:
-        st.error(f"无法读取评测。{exc}")
-        return
+        st.error(f"暂时无法完成对齐。{exc}")
+        st.button("重新选择文件", on_click=reset)
 
-    verified, pending = st.columns(2)
-    verified.metric("已核验样本", report["verified_count"])
-    pending.metric("待核验样本", report["pending_count"])
+
+def single_page(kb):
+    with st.form("single"):
+        name = st.text_input("企业名称或简称", "三环集团")
+        context = st.text_area("原文上下文", "公司注册地址位于武汉市。")
+        submit = st.form_submit_button("查看判断依据", type="primary")
+    if submit:
+        if not name.strip():
+            st.warning("请先输入企业名称。")
+            return
+        baseline = resolve_mention(name, context, kb, use_evidence=False)
+        decision = resolve_mention(name, context, kb)
+        st.write("仅用名称", STATUS[baseline["status"]], "· 结合证据", STATUS[decision["status"]])
+        details(dict(decision, mention=name, context=context), kb)
+
+
+def evaluation_page(kb):
+    report = evaluate_mentions(MENTION_BENCHMARK_PATH.read_text(encoding="utf-8-sig"), kb)
+    st.subheader("逐条核验进度")
+    st.write(f"已核验 {report['verified_count']} 条，待核验 {report['pending_count']} 条。")
     if not report["ready"]:
-        st.info("每类至少 10 条、总计至少 40 条通过双人复核后生成正式对比结果。")
+        st.info("同一法人、同名消歧、待复核和库外企业四类样本，每类至少完成 10 条双人核验后显示正式成绩。")
+        st.write("可回到批量对齐体验示例。示例只展示行为，不参与评分。")
         return
-    st.json({"名称基线": report["baseline"], "证据方案": report["evidence"]})
-    if report["cases"]:
-        st.dataframe(report["cases"])
+    st.table([{"方案": title, **report[key]["overall"]} for title, key in
+              [("仅用名称", "baseline"), ("结合证据", "evidence")]])
+    with st.expander("分场景指标与错误案例"):
+        st.json(report)
 
 
-st.set_page_config(page_title="中文企业实体对齐", page_icon="🔎", layout="wide")
-st.title("中文企业批量对齐与消歧")
+def main():
+    st.set_page_config(page_title="企业名称对齐", layout="wide")
+    st.html("<style>" + (Path(__file__).parent / "src/interface.css").read_text(encoding="utf-8") + "</style>")
+    try:
+        kb = load_course_kb()
+    except (ValueError, OSError):
+        st.error("无法载入课程参考库，请检查数据文件是否完整。")
+        return
+    st.html(f'<div class="brand"><span class="badge">企</span><strong>企业名称对齐</strong>'
+            f'<code>课程参考库 · {len(kb["entities"])} 家</code></div>')
+    page = st.pills("页面", ["批量对齐", "单条分析", "参考库", "评测"], default="批量对齐",
+                    required=True, label_visibility="collapsed")
+    if page == "批量对齐":
+        batch_page(kb)
+    else:
+        with st.container(key="info", border=True):
+            if page == "单条分析":
+                single_page(kb)
+            elif page == "评测":
+                evaluation_page(kb)
+            else:
+                st.subheader("课程参考库")
+                st.write("可以用这些企业的全称、简称和曾用名试试对齐。")
+                st.dataframe([{"法人 ID": e["entity_id"], "标准法人名称": e["standard_name"],
+                               "简称与曾用名": "、".join(e["aliases"] + e.get("historical_names", [])),
+                               "证券代码": e.get("security_code") or "—",
+                               "统一社会信用代码": e.get("unified_social_credit_code") or "—"}
+                              for e in kb["entities"]], width="stretch", hide_index=True)
+    st.caption(f"当前只匹配课程库中的 {len(kb['entities'])} 家企业　·　版本 {kb['snapshot_version']}　·　离线解析")
 
-try:
-    kb = load_course_kb()
-except (OSError, ValueError) as exc:
-    st.error(f"无法加载课程参考库。{exc}")
-    st.stop()
 
-st.sidebar.caption(f"参考库 {kb['snapshot_version']}")
-st.sidebar.metric("参考实体", len(kb["entities"]))
-
-batch_tab, single_tab, evaluation_tab, reference_tab = st.tabs(["批量对齐", "单条对齐", "逐条评测", "参考库"])
-with batch_tab:
-    show_batch(kb)
-with single_tab:
-    show_single(kb)
-with evaluation_tab:
-    show_evaluation(kb)
-with reference_tab:
-    st.dataframe([
-        {"实体 ID": entity["entity_id"], "公司全称": entity["standard_name"],
-         "证券代码": entity.get("security_code"), "统一社会信用代码": entity.get("unified_social_credit_code"),
-         "别名": "、".join(entity.get("aliases", []))}
-        for entity in kb["entities"]
-    ])
+if __name__ == "__main__":
+    main()

@@ -138,9 +138,24 @@ class CourseEntryTests(unittest.TestCase):
         app = AppTest.from_file(str(ROOT / 'app.py')).run(timeout=10)
         self.assertFalse(app.exception)
         self.assertTrue(app.get('file_uploader'))
-        app.radio[0].set_value('内置示例').run(timeout=10)
+        from src.mention_batch import render_records
+        import io
+        app.button[0].click().run(timeout=10)
         self.assertFalse(app.exception)
-        self.assertEqual(app.dataframe[0].value.to_dict('records'), expected_rows)
+        _, fmt, rows = app.session_state['batch']
+        self.assertEqual(list(csv.DictReader(io.StringIO(render_records(rows, fmt)))), expected_rows)
+        self.assertEqual(app.dataframe[0].value['状态'].tolist(), ['已对齐'] * 4 + ['待复核', '未匹配', '待复核'])
+        app.get('pills')[1].set_value('待复核').run()
+        self.assertEqual(app.dataframe[0].value['编号'].tolist(), ['D05', 'D07'])
+        app.get('pills')[1].set_value('按法人分组').run()
+        self.assertEqual(app.dataframe[0].value['文档数'].tolist(), [2, 1, 1])
+        self.assertEqual(len(app.session_state['batch'][2]), 7)
+        self.assertTrue(app.get('download_button'))
+        app.button[0].click().run()
+        self.assertNotIn('batch', app.session_state)
+        app.button[1].click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual([r['entity_id'] for r in app.session_state['batch'][2]], ['org-0001'] * 2)
         self.assertTrue(app.get('download_button'))
 
 

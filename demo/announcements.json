@@ -1,0 +1,24 @@
+[
+  {
+    "mention_id": "doc-58-content-17-21",
+    "source_row": 58,
+    "source_doc": "https://static.cninfo.com.cn/finalpage/2026-12-05/1225707608.PDF",
+    "source_field": "content",
+    "mention": "通富微电",
+    "context": "证券代码：002156\n证券简称：通富微电\n公告编号：2026-075\n通富微电子股份有限公司\n关于取得金融机构股票回购专项贷款承诺函的公告\n本公司及董事会全体成员保证信息披露内容的真实、准确和完整，没有虚\n假记载、误导性陈述或重大遗漏",
+    "start": 17,
+    "end": 21,
+    "title": "关于取得金融机构股票回购专项贷款承诺函的公告"
+  },
+  {
+    "mention_id": "doc-59-content-36-47",
+    "source_row": 59,
+    "source_doc": "https://static.cninfo.com.cn/finalpage/2026-12-04/1225705950.PDF",
+    "source_field": "content",
+    "mention": "通富微电子股份有限公司",
+    "context": "证券代码：002156\n证券简称：通富微电\n公告编号：2026-074\n通富微电子股份有限公司\n关于股份回购进展情况的公告\n本公司及董事会全体成员保证信息披露内容的真实、准确和完整，没有虚\n假记载、误导性陈述或重大遗漏",
+    "start": 36,
+    "end": 47,
+    "title": "关于股份回购进展情况的公告"
+  }
+]
