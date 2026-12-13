@@ -41,7 +41,23 @@ class AgentToolsTests(unittest.TestCase):
         lines = ['{}', '{"name":"resolve_entity","arguments":{"mention":"通富微电"}}',
                  '{"name":"lookup_entity","arguments":{"identifier":"002156.SZ"}}']
         run = subprocess.run([sys.executable, '-m', 'src.agent'], cwd=Path(__file__).resolve().parents[1],
-                             input='\n'.join(lines), text=True, capture_output=True, check=True)
+                             input='\n'.join(lines), encoding='utf-8', capture_output=True, check=True)
         error, a, b = map(json.loads, run.stdout.splitlines())
         self.assertIn('error', error)
         self.assertEqual(a['entity_id'], b['entity']['entity_id'])
+
+    def test_duplicate_fields_and_invalid_unicode_do_not_corrupt_the_stream(self):
+        bad = [
+            '{"name":"resolve_entity","arguments":{"mention":"三环集团","mention":"通富微电"}}'.encode(),
+            br'{"name":"resolve_entity","arguments":{"mention":"X","source_doc":"\ud800"}}',
+            b'\xff',
+        ]
+        good = '{"name":"resolve_entity","arguments":{"mention":"通富微电"}}'.encode()
+        run = subprocess.run([sys.executable, '-m', 'src.agent'], cwd=Path(__file__).resolve().parents[1],
+                             input=b'\n'.join([*bad, good]), capture_output=True, check=True)
+        *errors, resolved = map(json.loads, run.stdout.splitlines())
+        self.assertEqual(len(errors), len(bad))
+        self.assertTrue(all('error' in result for result in errors))
+        self.assertEqual(resolved['entity_id'], 'org-0001')
+        with self.assertRaises(ValueError):
+            call_tool('resolve_entity', {'mention': '通富微电', 'source_doc': '\ud800'}, load_course_kb())
