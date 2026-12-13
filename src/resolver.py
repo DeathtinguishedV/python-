@@ -309,9 +309,19 @@ def resolve_mention(
     if decision.reason:
         evidence.append({"entity_id": "", "kind": decision.reason_kind, "field": "", "value": decision.reason})
     return {
+        "snapshot_version": kb.get("snapshot_version"),
         "entity_id": entity_id,
         "canonical_name": entities[entity_id]["standard_name"] if entity_id else "",
         "status": decision.status,
         "candidates": candidates,
         "evidence": evidence,
     }
+
+def resolve_pair(left: str, right: str, context: str, kb: dict[str, Any]) -> dict[str, Any]:
+    """A missing link is not evidence that two companies are different."""
+    a = resolve_mention(left, context, kb)
+    b = resolve_mention(right, context, kb)
+    verdict = "NEEDS_REVIEW"
+    if a["status"] == b["status"] == "ALIGNED":
+        verdict = "SAME" if a["entity_id"] == b["entity_id"] else "DIFFERENT"
+    return {"a": a, "b": b, "verdict": verdict, "snapshot_version": kb.get("snapshot_version")}

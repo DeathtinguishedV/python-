@@ -32,7 +32,7 @@ def main() -> None:
         command.add_argument("--output", type=Path, required=True)
         command.add_argument("--snapshot", choices=("course", "full"), default=default)
         command.add_argument("--spreadsheet-safe", action="store_true", help="转义可能成为公式的单元格")
-    sub.add_parser("evaluate", help="评测旧版成对样本")
+    sub.add_parser("evaluate", help="对核验过的成对样本去重并评测")
     mention_eval = sub.add_parser("evaluate-mentions", help="评测逐条提及的名称和证据方案")
     mention_eval.add_argument("--input", type=Path, default=MENTION_BENCHMARK_PATH)
     mention_eval.add_argument("--output", type=Path, required=True)
@@ -51,8 +51,8 @@ def main() -> None:
         run()
     elif args.command == "align":
         from src.aligner_improved import align
-        from src.common import KB_PATH
-        kb = json.loads(KB_PATH.read_text(encoding="utf-8"))
+        from src.knowledge import load_full_kb
+        kb = load_full_kb()
         print(json.dumps(align(args.mention, args.context, kb), ensure_ascii=False, indent=2))
     elif args.command == "evaluate":
         from src.evaluator import main as run

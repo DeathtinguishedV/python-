@@ -114,6 +114,8 @@ def _metrics(predictions: list[dict[str, Any]]) -> dict[str, float | int | None]
         'needs_review_count': statuses['NEEDS_REVIEW'],
         'unmatched_count': statuses['UNMATCHED'],
         'coverage': aligned / count if count else None,
+        'review_rate': statuses['NEEDS_REVIEW'] / count if count else None,
+        'unmatched_rate': statuses['UNMATCHED'] / count if count else None,
         'precision': correct / aligned if aligned else None,
     }
 
@@ -124,10 +126,18 @@ def evaluate_mentions(text: str, kb: dict[str, Any]) -> dict[str, Any]:
     if missing:
         raise ValueError(f'第 1 行缺少评测列 {", ".join(missing)}')
 
+    if 'snapshot_version' not in columns and str(kb.get('snapshot_version', '')).startswith('full-'):
+        raise ValueError('完整库需要注明对应版本的独立评测集')
+    if 'snapshot_version' in columns and any(
+        row['snapshot_version'] != kb.get('snapshot_version') for row in rows
+    ):
+        raise ValueError('评测文件的参考库版本与当前快照不一致，请使用对应版本的标注')
+
     verified = _verified_rows(rows, {entity['entity_id'] for entity in kb['entities']})
     scenarios = Counter(row['scenario'] for row in verified)
     ready = all(scenarios[name] >= MINIMUM_PER_SCENARIO for name in SCENARIO_STATUS)
     report = {
+        'snapshot_version': kb.get('snapshot_version'),
         'verified_count': len(verified),
         'pending_count': len(rows) - len(verified),
         'ready': ready,
