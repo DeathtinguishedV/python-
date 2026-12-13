@@ -36,8 +36,11 @@ def main() -> None:
     mention_eval = sub.add_parser("evaluate-mentions", help="评测逐条提及的名称和证据方案")
     mention_eval.add_argument("--input", type=Path, default=MENTION_BENCHMARK_PATH)
     mention_eval.add_argument("--output", type=Path, required=True)
+    mention_eval.add_argument("--snapshot", choices=("course", "full"), default="course")
     args, rest = parser.parse_known_args()
 
+    if rest and args.command not in ("evaluate", "extract"):
+        parser.error("无法识别的参数 " + " ".join(rest))
     if args.command == "collect":
         from src.data_collector import main as run
         sys.argv = ["data_collector.py", "--workbook", str(args.workbook),
@@ -62,32 +65,31 @@ def main() -> None:
         from src.mention_batch import align_records, read_records, render_records, write_atomic_text
         from src.mention_evaluation import evaluate_mentions
 
-        if rest:
-            parser.error("无法识别的参数 " + " ".join(rest))
+        from src.knowledge import load_full_kb
+
         try:
             if args.input.resolve() == args.output.resolve():
                 parser.error("请为结果选择其他路径，避免覆盖输入文件")
-            from src.knowledge import load_full_kb
-            kb = load_full_kb() if getattr(args, "snapshot", None) == "full" else load_course_kb()
+            kb = load_full_kb() if args.snapshot == "full" else load_course_kb()
             if args.command == "align-documents":
                 from src.entity_extractor import document_mentions, read_documents
                 records = document_mentions(read_documents(args.input), kb)
             else:
                 with args.input.open(encoding="utf-8-sig", newline="") as stream:
                     text = stream.read()
-                if args.command == "align-batch":
-                    records = read_records(text, args.input.suffix)
-            if args.command in ("align-documents", "align-batch"):
-                rows = align_records(records, kb)
-                fmt = args.output.suffix.lower()
-                result = render_records(rows, fmt, spreadsheet_safe=args.spreadsheet_safe)
-                write_atomic_text(args.output, result, encoding="utf-8-sig" if fmt == ".csv" else "utf-8")
-                print(f"已导出 {len(rows)} 条记录至 {args.output}，参考库 {kb['snapshot_version']}")
-            else:
-                report = evaluate_mentions(text, kb)
-                result = json.dumps(report, ensure_ascii=False, indent=2)
-                write_atomic_text(args.output, result + "\n")
-                print(result)
+                if args.command == "evaluate-mentions":
+                    report = evaluate_mentions(text, kb)
+                    result = json.dumps(report, ensure_ascii=False, indent=2)
+                    write_atomic_text(args.output, result + "\n")
+                    print(result)
+                    return
+                records = read_records(text, args.input.suffix)
+
+            rows = align_records(records, kb)
+            fmt = args.output.suffix.lower()
+            result = render_records(rows, fmt, spreadsheet_safe=args.spreadsheet_safe)
+            write_atomic_text(args.output, result, encoding="utf-8-sig" if fmt == ".csv" else "utf-8")
+            print(f"已导出 {len(rows)} 条记录至 {args.output}，参考库 {kb['snapshot_version']}")
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
 
