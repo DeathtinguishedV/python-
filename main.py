@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
 
 
 def main() -> None:
-    from src.common import MENTION_BENCHMARK_PATH, load_course_kb
+    from src.common import MENTION_BENCHMARK_PATH, check_export_path, load_course_kb
 
     parser = argparse.ArgumentParser(description="中文金融实体对齐与消歧系统")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -25,7 +25,7 @@ def main() -> None:
     align_cmd = sub.add_parser("align", help="对名称与上下文执行改进方案对齐")
     align_cmd.add_argument("--mention", required=True)
     align_cmd.add_argument("--context", default="")
-    batch = sub.add_parser("align-batch", help="使用课程参考库对齐 CSV 并导出结果")
+    batch = sub.add_parser("align-batch", help="按文件扩展名读取并导出 CSV 或 JSON")
     batch.add_argument("--input", type=Path, required=True)
     batch.add_argument("--output", type=Path, required=True)
     batch.add_argument("--spreadsheet-safe", action="store_true", help="转义以 = + - @ 开头的单元格")
@@ -56,19 +56,22 @@ def main() -> None:
         sys.argv = ["evaluator.py", *rest]
         run()
     else:
-        from src.mention_batch import align_csv, render_csv, write_atomic_text
+        from src.mention_batch import align_records, read_records, render_records, write_atomic_text
         from src.mention_evaluation import evaluate_mentions
 
         if rest:
             parser.error("无法识别的参数 " + " ".join(rest))
         try:
+            check_export_path(args.output, args.input)
             kb = load_course_kb()
             with args.input.open(encoding="utf-8-sig", newline="") as stream:
                 text = stream.read()
             if args.command == "align-batch":
-                columns, rows = align_csv(text, kb)
-                write_atomic_text(args.output, render_csv(columns, rows, spreadsheet_safe=args.spreadsheet_safe), encoding="utf-8-sig")
-                print(f"已导出 {len(rows)} 条记录至 {args.output}")
+                rows = align_records(read_records(text, args.input.suffix), kb)
+                fmt = args.output.suffix.lower()
+                result = render_records(rows, fmt, spreadsheet_safe=args.spreadsheet_safe)
+                write_atomic_text(args.output, result, encoding="utf-8-sig" if fmt == ".csv" else "utf-8")
+                print(f"已导出 {len(rows)} 条记录至 {args.output}，参考库 {kb['snapshot_version']}")
             else:
                 report = evaluate_mentions(text, kb)
                 result = json.dumps(report, ensure_ascii=False, indent=2)
