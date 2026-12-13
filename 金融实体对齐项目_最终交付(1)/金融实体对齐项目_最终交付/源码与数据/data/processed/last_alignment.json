@@ -1,0 +1,83 @@
+{
+  "mention_a": "通富微电",
+  "mention_b": "002156.SZ",
+  "context": "通富微电子股份有限公司从事半导体封装测试，证券代码002156。",
+  "baseline": {
+    "decision": false,
+    "score": 0.0,
+    "method": "levenshtein_like_sequence_ratio"
+  },
+  "a": {
+    "decision": "91320000608319749X",
+    "status": "aligned",
+    "stage": "exact_alias",
+    "confidence": 1.0,
+    "candidates": [
+      {
+        "entity": {
+          "entity_id": "91320000608319749X",
+          "standard_name": "通富微电子股份有限公司",
+          "security_code": "002156.SZ",
+          "aliases": [
+            "通富微电",
+            "南通富士通微电子股份有限公司"
+          ],
+          "historical_names": [],
+          "industry": "半导体",
+          "business_segment": "封装测试",
+          "registered_region": null,
+          "executives": [],
+          "subsidiaries": [],
+          "source": "用户提供的企业实体对齐名单",
+          "source_status": "名单字段，工商字段待权威核验",
+          "entity_id_source_url": "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-09-12/b2da9d79-1ad7-4a26-8ea6-05a0f830f505.PDF",
+          "entity_id_source_title": "深交所披露的发行人基本情况",
+          "entity_id_verified_at": "2026-12-06",
+          "entity_id_status": "verified_public_source",
+          "entity_id_note": ""
+        },
+        "score": 1.0,
+        "evidence": [
+          "名称/代码精确命中"
+        ]
+      }
+    ]
+  },
+  "b": {
+    "decision": "91320000608319749X",
+    "status": "aligned",
+    "stage": "exact_alias",
+    "confidence": 1.0,
+    "candidates": [
+      {
+        "entity": {
+          "entity_id": "91320000608319749X",
+          "standard_name": "通富微电子股份有限公司",
+          "security_code": "002156.SZ",
+          "aliases": [
+            "通富微电",
+            "南通富士通微电子股份有限公司"
+          ],
+          "historical_names": [],
+          "industry": "半导体",
+          "business_segment": "封装测试",
+          "registered_region": null,
+          "executives": [],
+          "subsidiaries": [],
+          "source": "用户提供的企业实体对齐名单",
+          "source_status": "名单字段，工商字段待权威核验",
+          "entity_id_source_url": "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-09-12/b2da9d79-1ad7-4a26-8ea6-05a0f830f505.PDF",
+          "entity_id_source_title": "深交所披露的发行人基本情况",
+          "entity_id_verified_at": "2026-12-06",
+          "entity_id_status": "verified_public_source",
+          "entity_id_note": ""
+        },
+        "score": 1.0,
+        "evidence": [
+          "名称/代码精确命中"
+        ]
+      }
+    ]
+  },
+  "verdict": "同一主体"
+}

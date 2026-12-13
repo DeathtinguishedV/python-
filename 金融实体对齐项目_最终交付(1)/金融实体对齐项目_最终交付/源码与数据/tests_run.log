@@ -1,0 +1,23 @@
+test_cleaning_preserves_raw_content_and_deduplicates (test_project.ProjectTests.test_cleaning_preserves_raw_content_and_deduplicates) ... ok
+test_context_locality_requires_a_locality_cue (test_project.ProjectTests.test_context_locality_requires_a_locality_cue) ... ok
+test_counterparty_full_name_is_not_independent_subject_evidence (test_project.ProjectTests.test_counterparty_full_name_is_not_independent_subject_evidence) ... ok
+test_counterparty_identity_does_not_disambiguate_subject (test_project.ProjectTests.test_counterparty_identity_does_not_disambiguate_subject) ... ok
+test_duplicate_inputs_with_conflicting_labels_are_rejected (test_project.ProjectTests.test_duplicate_inputs_with_conflicting_labels_are_rejected) ... ok
+test_exact_name_with_conflicting_context_code_requires_review (test_project.ProjectTests.test_exact_name_with_conflicting_context_code_requires_review) ... ok
+test_fuzzy_name_alone_does_not_auto_link (test_project.ProjectTests.test_fuzzy_name_alone_does_not_auto_link) ... ok
+test_identity_inputs_and_noisy_nil (test_project.ProjectTests.test_identity_inputs_and_noisy_nil) ... ok
+test_imported_annotations_preserved (test_project.ProjectTests.test_imported_annotations_preserved) ... ok
+test_last_announcement_page_returns_requested_limit (test_project.ProjectTests.test_last_announcement_page_returns_requested_limit) ... ok
+test_mixed_labels_metrics (test_project.ProjectTests.test_mixed_labels_metrics) ... ok
+test_negative_only_metrics (test_project.ProjectTests.test_negative_only_metrics) ... ok
+test_pending_rows_not_scored (test_project.ProjectTests.test_pending_rows_not_scored) ... ok
+test_rebuild_preserves_verified_identity (test_project.ProjectTests.test_rebuild_preserves_verified_identity) ... ok
+test_shared_short_name_abstains (test_project.ProjectTests.test_shared_short_name_abstains) ... ok
+test_spreadsheet_formula_cells_are_escaped (test_project.ProjectTests.test_spreadsheet_formula_cells_are_escaped) ... ok
+test_strings_are_not_boolean_labels (test_project.ProjectTests.test_strings_are_not_boolean_labels) ... ok
+test_unambiguous_full_name_in_context_resolves_shared_alias (test_project.ProjectTests.test_unambiguous_full_name_in_context_resolves_shared_alias) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.670s
+
+OK

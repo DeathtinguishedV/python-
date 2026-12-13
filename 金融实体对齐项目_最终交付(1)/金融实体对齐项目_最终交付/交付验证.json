@@ -1,0 +1,62 @@
+{
+  "exe_self_test.json": {
+    "success": true,
+    "frozen": true,
+    "home": "C:\\Users\\89184\\Desktop\\金融实体对齐项目_最终交付\\项目数据",
+    "entities": 51,
+    "samples": 116,
+    "labeled_count": 85,
+    "pending_count": 2,
+    "duplicate_count": 29,
+    "baseline": {
+      "precision": 0.0,
+      "recall": null,
+      "f1": null,
+      "tp": 0,
+      "fp": 10,
+      "fn": 0,
+      "tn": 75,
+      "accuracy": 0.8823529411764706,
+      "false_merge_rate": 0.11764705882352941,
+      "specificity": 0.8823529411764706
+    },
+    "improved": {
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 85,
+      "accuracy": 1.0,
+      "false_merge_rate": 0.0,
+      "specificity": 1.0
+    }
+  },
+  "gui_smoke_test.json": {
+    "success": true,
+    "tabs": 4,
+    "knowledge_base_rows": 51,
+    "checks": {
+      "render_and_evaluate": true,
+      "alignment_button": true,
+      "extraction_button": true,
+      "knowledge_base_search": true
+    },
+    "error": null
+  },
+  "exe_crawler_check.json": {
+    "success": true,
+    "record_count": 1,
+    "statuses": [
+      "pdf_text"
+    ],
+    "urls": [
+      "https://static.cninfo.com.cn/finalpage/2026-12-10/1225716856.PDF"
+    ]
+  },
+  "executable_sha256": "810fccf1f8d4da7918db67c39ba25d8af569a77791060fa6d3e9e9d2bf11f4a2",
+  "source_benchmark_sha256": "6b4283ef93ff56911d54e037a32546b2d2cf20bdbefdc005f48a147c35ed3d09",
+  "automated_tests": "18 tests passed; see 源码与数据/tests_run.log",
+  "streamlit_test": "startup and alignment button passed"
+}
